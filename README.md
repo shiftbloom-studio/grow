@@ -2,10 +2,10 @@
 
 A to-do list your Twitch chat can write to. Viewers add tasks, you get an OBS overlay.
 
-**Live:** [grow.shiftbloom.studio](https://grow.shiftbloom.studio), free to use · **License:** AGPL-3.0-or-later
+**Live:** [grow.shiftbloom.studio](https://grow.shiftbloom.studio), free to use · **License:** MIT
 
 [![CI](https://github.com/shiftbloom-studio/grow/actions/workflows/ci.yml/badge.svg)](https://github.com/shiftbloom-studio/grow/actions/workflows/ci.yml)
-[![License: AGPL-3.0-or-later](https://img.shields.io/badge/license-AGPL--3.0--or--later-FF2E52.svg)](LICENSE)
+[![License: MIT](https://img.shields.io/badge/license-MIT-FF2E52.svg)](LICENSE)
 
 grow puts a to-do list on your stream that your chat can edit. Viewers add goals with `!task` and tick them off with `!done`, and the list updates in OBS while everyone works. It started as a tool for study streams, where watching other people finish things turns out to be motivating.
 
@@ -174,7 +174,7 @@ Please don't report vulnerabilities in public issues. Use GitHub's private vulne
 
 Copyright (C) 2026 shiftbloom studio and contributors.
 
-grow is free software: you can redistribute it and/or modify it under the terms of the GNU Affero General Public License as published by the Free Software Foundation, either version 3 of the License, or (at your option) any later version (`AGPL-3.0-or-later`). See [LICENSE](LICENSE). If you run a modified version as a network service, you must offer its source to its users.
+grow is free software: you can redistribute it and/or modify it under the terms of the MIT License (`MIT`). See [LICENSE](LICENSE). If you run a modified version as a network service, you must offer its source to its users.
 
 ---
 

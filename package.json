@@ -13,7 +13,7 @@
     "type": "git",
     "url": "git+https://github.com/shiftbloom-studio/grow.git"
   },
-  "license": "AGPL-3.0-or-later",
+  "license": "MIT",
   "bugs": {
     "url": "https://github.com/shiftbloom-studio/grow/issues"
   },

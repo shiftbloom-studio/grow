@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 // Copyright (C) 2026 shiftbloom studio and contributors
 //
 // Imprint and privacy policy, in English and German. The operator's details come from
@@ -213,8 +213,8 @@ export function legalPage(path: LegalPath, env: Env, base: string): string {
   <div class="meta"><a href="${p.other}" hreflang="${de ? "en" : "de"}" lang="${de ? "en" : "de"}">${de ? "English" : "Deutsch"}</a>${p.kind === "privacy" ? `<span>${UPDATED[p.lang]}</span>` : ""}</div>
   <article>${body}</article>
   <footer>${de
-    ? `<a href="/datenschutz">Datenschutz</a> · <a href="/impressum">Impressum</a> · <a href="https://github.com/shiftbloom-studio/grow">Quellcode auf GitHub</a> unter AGPL-3.0-or-later`
-    : `<a href="/privacy">Privacy</a> · <a href="/imprint">Imprint</a> · <a href="https://github.com/shiftbloom-studio/grow">Source on GitHub</a> under AGPL-3.0-or-later`}</footer>
+    ? `<a href="/datenschutz">Datenschutz</a> · <a href="/impressum">Impressum</a> · <a href="https://github.com/shiftbloom-studio/grow">Quellcode auf GitHub</a> unter MIT`
+    : `<a href="/privacy">Privacy</a> · <a href="/imprint">Imprint</a> · <a href="https://github.com/shiftbloom-studio/grow">Source on GitHub</a> under MIT`}</footer>
 </div>
 <script src="/assets/bloom.js"></script>
 </body>

@@ -2,7 +2,7 @@
 
 > grow is a free, open source OBS overlay that shows a stream's to-do list. Viewers add tasks in Twitch chat with !task and finish them with !done, and the list updates live in OBS. It was built for study and cowork streams.
 
-Hosted at https://grow.shiftbloom.studio. Source code: https://github.com/shiftbloom-studio/grow (AGPL-3.0-or-later). Made by shiftbloom studio, Hamburg.
+Hosted at https://grow.shiftbloom.studio. Source code: https://github.com/shiftbloom-studio/grow (MIT). Made by shiftbloom studio, Hamburg.
 
 ## How it works
 

@@ -1,4 +1,4 @@
-// SPDX-License-Identifier: AGPL-3.0-or-later
+// SPDX-License-Identifier: MIT
 // Copyright (C) 2026 shiftbloom studio and contributors
 // The Bloom: the exact mark from shiftbloom.studio (brand book v2, rings 10/10/8/6 + seed, 36° symmetry).
 // Gradient from 32px up; set data-solid="#FF2E52" for the solid variant below 32px.

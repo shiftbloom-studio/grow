@@ -61,7 +61,10 @@ Dashboard ───────ws──────┤   Worker (router, auth)  
 | Durable Object `ChannelRoom` | `src/channel.ts` | one per channel; owns tasks, applies chat commands, fans out updates |
 | Parser | `src/commands.ts` | chat commands and Twitch IRC lines |
 | Fonts | `src/fonts.ts` | serves the brand fonts from the Worker's own origin, cached at the edge |
-| D1 | `migrations/` | channel accounts, hashed dashboard keys, sessions |
+| Legal pages | `src/legal.ts` | imprint and privacy policy (EN, DE) from the `LEGAL_*` secrets |
+| PostHog | `src/posthog.ts`, `src/accesslog.ts` | optional cookieless usage statistics and masked request logs |
+| Pages | `src/pages/` | landing, dashboard, overlay, commands, brand CSS and the Bloom mark |
+| D1 | `migrations/` | channel accounts, hashed dashboard keys, sessions (`0001_init.sql`), stored assets such as the social preview image (`0002_assets.sql`) |
 
 Overlay links are read-only. Dashboard keys and session tokens are stored only as SHA-256 hashes. Pages send a strict CSP and the usual security headers, sign-in and overlay creation have a per-IP rate limit, and there is no `workers.dev` route, so traffic always passes the zone's WAF. Browsers never contact a third party: fonts are served from the same origin. See [SECURITY.md](SECURITY.md).
 

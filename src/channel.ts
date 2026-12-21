@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 shiftbloom studio and contributors
 import { DurableObject } from "cloudflare:workers";
-import { cleanText, isMod, hasRole, parseCommand, parseIrcPrivmsg } from "./commands";
+import { cleanText, isMod, hasRole, numberTasks, parseCommand, parseIrcPrivmsg } from "./commands";
 import { DEFAULT_SETTINGS, type ChatUser, type Env, type Settings, type Task } from "./types";
 import { phCapture, phKey } from "./posthog";
 
@@ -84,7 +84,7 @@ export class ChannelRoom extends DurableObject<Env> {
 
   // ---------- data ----------
   private tasks(): Task[] {
-    return this.ctx.storage.sql
+    const rows = this.ctx.storage.sql
       .exec<Record<string, string | number | null>>("SELECT * FROM tasks ORDER BY position ASC")
       .toArray()
       .map((r) => ({
@@ -92,6 +92,7 @@ export class ChannelRoom extends DurableObject<Env> {
         color: r.color as string, text: r.text as string, done: r.done === 1, createdAt: r.created_at as number,
         doneAt: (r.done_at as number | null) ?? null, position: r.position as number,
       }));
+    return numberTasks(rows);
   }
 
   private userTasks(userId: string): Task[] {
@@ -112,12 +113,12 @@ export class ChannelRoom extends DurableObject<Env> {
     return { ok: true };
   }
 
-  /** Resolve a user's task by 1-based index over their tasks; default = first open (or first done for undo). */
+  /** Resolve a user's task by the number shown on the overlay; default = first open (or last finished for undo). */
   private pick(userId: string, index: number | null, prefer: "open" | "done" | "any"): Task | undefined {
     const mine = this.userTasks(userId);
-    if (index !== null) return mine[index - 1];
+    if (index !== null) return mine.find((t) => t.n === index);
     if (prefer === "open") return mine.find((t) => !t.done);
-    if (prefer === "done") return [...mine].reverse().find((t) => t.done);
+    if (prefer === "done") return mine.filter((t) => t.done).sort((a, b) => (b.doneAt ?? 0) - (a.doneAt ?? 0))[0];
     return [...mine].reverse().find((t) => !t.done) ?? mine[mine.length - 1];
   }
 

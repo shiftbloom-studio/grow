@@ -47,6 +47,19 @@ export function cleanText(s: string, max = 140): string {
   return s.replace(UNSAFE_CHARS, "").replace(/\s+/g, " ").trim().slice(0, max);
 }
 
+/**
+ * Number each viewer's tasks from 1, in list order. Finished tasks count too, even when the overlay hides them,
+ * so finishing a task never changes the number of another one.
+ */
+export function numberTasks<T extends { userId: string }>(tasks: T[]): (T & { n: number })[] {
+  const last = new Map<string, number>();
+  return tasks.map((t) => {
+    const n = (last.get(t.userId) ?? 0) + 1;
+    last.set(t.userId, n);
+    return { ...t, n };
+  });
+}
+
 function takeIndex(rest: string): { index: number | null; rest: string } {
   const m = /^#?(\d{1,3})(?:\s+|$)/.exec(rest);
   if (!m) return { index: null, rest };

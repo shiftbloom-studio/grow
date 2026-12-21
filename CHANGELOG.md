@@ -2,6 +2,14 @@
 
 All notable changes to this project are listed here.
 
+## Unreleased
+
+### Added
+- The overlay shows a small number next to each viewer's task, the same one `!done 2`, `!undo 2`, `!edit 2` and `!remove 2` use. Refresh the browser source in OBS once to see it; the link stays the same.
+
+### Fixed
+- `!undo` without a number reopens the task the viewer finished last, not the lowest finished one on the list.
+
 ## 1.1.0 - 2026-12-17
 
 ### Security

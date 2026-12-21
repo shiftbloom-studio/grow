@@ -421,12 +421,14 @@ export class ChannelRoom extends DurableObject<Env> {
         const login = String(msg.login ?? "viewer").toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0, 25) || "viewer";
         const allowed: ChatUser["roles"] = ["subscriber", "vip", "moderator"];
         const roles = Array.isArray(msg.roles) ? allowed.filter((r) => (msg.roles as unknown[]).includes(r)) : [];
+        const text = String(msg.text ?? "");
         const result = this.handleChat({
           id: crypto.randomUUID(),
           user: { userId: `sim:${login}`, login, displayName: login, color: "", roles: ["everyone", ...roles] },
-          text: String(msg.text ?? ""),
+          text,
         });
-        return this.send(ws, { t: "simulated", result });
+        const detail = result === null || result === "ok" ? undefined : this.rejectDetail(result as Rejection, text);
+        return this.send(ws, { t: "simulated", result, user: login, detail });
       }
       case "delete-many": {
         // the dashboard sends this after its 5 s undo window

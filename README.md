@@ -38,6 +38,8 @@ No bot account is needed. grow reads chat anonymously and only while an overlay 
 | `!mytasks` | everyone | highlight your tasks on the overlay |
 | `!cleardone`, `!clearall`, `!clearuser @name` | mods, broadcaster | moderation |
 
+`n` is the small number the overlay shows next to a viewer's task. Finished tasks keep their number, also when the overlay hides them.
+
 The prefix, who may add tasks (everyone, subs, VIPs, mods), the per-viewer limit and the total limit are configurable.
 
 ### Overlay options

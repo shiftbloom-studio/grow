@@ -20,6 +20,8 @@ Hosted at https://grow.shiftbloom.studio. Source code: https://github.com/shiftb
 - `!mytasks` (also `!tasks`): highlight your tasks on the overlay
 - `!cleardone`, `!clearall`, `!clearuser @name`: for the streamer and moderators
 
+`n` is the number shown next to the task on the overlay; it counts only your own tasks.
+
 Full reference with examples: https://grow.shiftbloom.studio/commands
 
 ## Limits

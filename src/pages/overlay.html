@@ -29,6 +29,9 @@
   .task.done .box::after { content:""; width:.28em; height:.5em; border:solid #0b0d12; border-width:0 .14em .14em 0; transform:rotate(45deg) translate(-.03em,-.06em); }
   .task.done .txt { color:var(--muted); text-decoration:line-through; text-decoration-color:var(--accent); }
   .txt { overflow-wrap:anywhere; }
+  .num { color:var(--muted); font-size:.8em; font-weight:500; font-variant-numeric:tabular-nums; }
+  .task > .num { flex:none; margin-left:auto; padding-left:.4em; line-height:1.625; }
+  .txt > .num { display:inline-block; margin-right:.45em; }
   .inline-who { font-weight:700; margin-right:.35em; }
   .empty { padding:1.1em 1em; color:var(--muted); font-size:.85em; }
   .empty code { color:var(--accent); }
@@ -147,9 +150,12 @@
     const row = el("div", "task" + (t.done ? " done" : ""));
     row.append(el("span", "box"));
     const txt = el("span", "txt");
-    if (inline) { const w = el("span", "inline-who", t.displayName); w.style.color = t.color; txt.append(w); }
+    // the number to type in chat (!done 2); tasks added in the dashboard can't be reached from chat
+    const num = settings.chatEnabled && t.n && t.userId !== "streamer" ? el("span", "num", t.n) : null;
+    if (inline) { const w = el("span", "inline-who", t.displayName); w.style.color = t.color; txt.append(w); if (num) txt.append(num); }
     txt.append(document.createTextNode(t.text));
     row.append(txt);
+    if (num && !inline) row.append(num);
     return row;
   }
 

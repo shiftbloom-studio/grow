@@ -35,6 +35,8 @@ export interface Task {
   createdAt: number;
   doneAt: number | null;
   position: number;
+  /** The viewer's own number for this task, as shown on the overlay and used in chat (`!done 2`). */
+  n: number;
 }
 
 export interface Settings {

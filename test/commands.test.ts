@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 shiftbloom studio and contributors
 import { describe, expect, it } from "vitest";
-import { cleanText, parseCommand, parseIrcPrivmsg, hasRole } from "../src/commands";
+import { cleanText, numberTasks, parseCommand, parseIrcPrivmsg, hasRole } from "../src/commands";
 
 const S = { prefix: "!" };
 
@@ -26,6 +26,15 @@ describe("parseCommand", () => {
   it("parses clearuser", () => {
     expect(parseCommand("!clearuser @Viewer_One", S)).toEqual({ kind: "clearUser", login: "viewer_one" });
     expect(parseCommand("!clearuser", S)).toBeNull();
+  });
+});
+
+describe("numberTasks", () => {
+  it("counts per viewer and keeps numbers when a task is finished", () => {
+    const list = [{ userId: "a", done: false }, { userId: "b", done: false }, { userId: "a", done: false }];
+    expect(numberTasks(list).map((t) => t.n)).toEqual([1, 1, 2]);
+    list[0].done = true;
+    expect(numberTasks(list).map((t) => t.n)).toEqual([1, 1, 2]);
   });
 });
 

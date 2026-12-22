@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 shiftbloom studio and contributors
 import { describe, expect, it } from "vitest";
-import { cleanText, makeTimer, numberTasks, parseCommand, parseIrcPrivmsg, hasRole } from "../src/commands";
+import { cleanText, makeTimer, numberTasks, parseCommand, parseIrcPrivmsg, hasRole, isServerReconnect } from "../src/commands";
 
 const S = { prefix: "!" };
 
@@ -58,6 +58,21 @@ describe("cleanText", () => {
   it("strips control and zero-width chars and caps length", () => {
     expect(cleanText("a​b\u0007c")).toBe("abc");
     expect(cleanText("x".repeat(300)).length).toBe(140);
+  });
+});
+
+describe("isServerReconnect", () => {
+  it("recognises the server's own command and nothing else", () => {
+    expect(isServerReconnect(":tmi.twitch.tv RECONNECT")).toBe(true);
+    expect(isServerReconnect("RECONNECT")).toBe(true);
+    expect(isServerReconnect("PING :tmi.twitch.tv")).toBe(false);
+    expect(isServerReconnect(":tmi.twitch.tv 001 justinfan1 :Welcome")).toBe(false);
+  });
+  it("accepts a tagged server line and ignores viewers' messages", () => {
+    const viewer = "@badges=;id=1 :bob!bob@bob.tmi.twitch.tv PRIVMSG #chan :";
+    expect(isServerReconnect("@time=1 :tmi.twitch.tv RECONNECT")).toBe(true);
+    expect(isServerReconnect(`${viewer}please RECONNECT now`)).toBe(false);
+    expect(isServerReconnect(`${viewer}RECONNECT`)).toBe(false);
   });
 });
 

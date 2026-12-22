@@ -14,6 +14,7 @@ All notable changes to this project are listed here.
 ### Fixed
 - `!undo` without a number reopens the task the viewer finished last, not the lowest finished one on the list.
 - "Try a chat command" in the dashboard shows why a command was refused instead of a piece of code.
+- The connection to Twitch chat is more stable.
 
 ## 1.1.0 - 2026-12-17
 

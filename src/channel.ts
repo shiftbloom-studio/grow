@@ -3,16 +3,17 @@
 import { DurableObject } from "cloudflare:workers";
 import { cleanText, isMod, hasRole, isServerReconnect, makeTimer, numberTasks, parseCommand, parseIrcPrivmsg } from "./commands";
 import { DEFAULT_SETTINGS, type ChatUser, type Env, type Settings, type Task, type Timer } from "./types";
+import { RecapCount } from "./recap";
 import { phCapture, phKey } from "./posthog";
 
 type SocketRole = "admin" | "overlay";
 interface Attachment { role: SocketRole; preview?: boolean; session?: string }
 
 /** Why a chat command did nothing. Shown on the overlay (if enabled) and in the dashboard log. */
-export type Rejection = "limit" | "list full" | "not allowed" | "mods only" | "no task" | "timer range" | "no timer" | "cooldown";
+export type Rejection = "limit" | "list full" | "not allowed" | "mods only" | "no task" | "timer range" | "no timer" | "no recap" | "cooldown";
 export interface LogEntry { at: number; user: string; text: string; result: string; detail?: number | string }
 
-const VERBS: Record<string, string> = { add: "added", done: "finished", undo: "reopened", edit: "edited", remove: "removed", mine: "highlighted", clearDone: "cleared finished", clearAll: "cleared the list", clearUser: "cleared a viewer", timerStart: "started the timer", timerStop: "stopped the timer" };
+const VERBS: Record<string, string> = { add: "added", done: "finished", undo: "reopened", edit: "edited", remove: "removed", mine: "highlighted", clearDone: "cleared finished", clearAll: "cleared the list", clearUser: "cleared a viewer", timerStart: "started the timer", timerStop: "stopped the timer", recapShow: "showed the recap", recapStop: "closed the recap" };
 
 const STREAMER: ChatUser = { userId: "streamer", login: "streamer", displayName: "Streamer", color: "", roles: ["everyone", "broadcaster"] };
 const PALETTE = ["#ff7a90", "#ffb86b", "#ffe66d", "#7cf29c", "#6bd5ff", "#9d8cff", "#ff8cf0", "#8cffe4"];
@@ -37,7 +38,7 @@ function clampSettings(input: Partial<Settings>, base: Settings): Settings {
   if (input.minRole && ["everyone", "subscriber", "vip", "moderator", "broadcaster"].includes(input.minRole)) s.minRole = input.minRole;
   if (input.theme && ["glass", "minimal", "neon", "paper", "bloom"].includes(input.theme)) s.theme = input.theme;
   if (typeof input.accent === "string" && /^#[0-9a-fA-F]{6}$/.test(input.accent)) s.accent = input.accent;
-  for (const [k, lo, hi] of [["maxPerUser", 1, 20], ["maxTasks", 5, 500], ["fontSize", 10, 48], ["width", 200, 1920], ["maxHeight", 120, 1080], ["scrollSpeed", 5, 200]] as const) {
+  for (const [k, lo, hi] of [["maxPerUser", 1, 20], ["maxTasks", 5, 500], ["fontSize", 10, 48], ["width", 200, 1920], ["maxHeight", 120, 1080], ["scrollSpeed", 5, 200], ["recapSeconds", 5, 120]] as const) {
     const v = num(input[k], lo, hi);
     if (v !== undefined) s[k] = v;
   }
@@ -55,11 +56,14 @@ export async function channelRef(id: string) {
 }
 
 /** Dashboard actions that are counted; anything else a client sends is not a key in the stats. */
-const DASHBOARD_OPS = new Set(["add", "toggle", "edit", "delete", "move", "clearDone", "clearAll", "settings", "simulate", "delete-many", "timer-start", "timer-stop"]);
+const DASHBOARD_OPS = new Set(["add", "toggle", "edit", "delete", "move", "clearDone", "clearAll", "settings", "simulate", "delete-many", "timer-start", "timer-stop", "recap-show", "recap-stop", "recap-reset"]);
 
 export class ChannelRoom extends DurableObject<Env> {
   private settings: Settings = DEFAULT_SETTINGS;
   private timer: Timer | null = null;
+  private finished: RecapCount;
+  /** The closing screen is on the overlay until then. Not stored: after a restart the overlay is back to the list. */
+  private recapUntil = 0;
   private irc: WebSocket | null = null;
   private ircChannel = "";
   private ircConnecting = false;
@@ -73,6 +77,7 @@ export class ChannelRoom extends DurableObject<Env> {
 
   constructor(ctx: DurableObjectState, env: Env) {
     super(ctx, env);
+    this.finished = new RecapCount(ctx.storage.sql);
     ctx.blockConcurrencyWhile(async () => {
       ctx.storage.sql.exec(`CREATE TABLE IF NOT EXISTS tasks (
         id TEXT PRIMARY KEY, user_id TEXT NOT NULL, login TEXT NOT NULL, display_name TEXT NOT NULL,
@@ -124,8 +129,34 @@ export class ChannelRoom extends DurableObject<Env> {
     return [...mine].reverse().find((t) => !t.done) ?? mine[mine.length - 1];
   }
 
-  private setDone(id: string, done: boolean) {
-    this.ctx.storage.sql.exec("UPDATE tasks SET done=?, done_at=? WHERE id=?", done ? 1 : 0, done ? Date.now() : null, id);
+  private setDone(t: Task, done: boolean) {
+    this.ctx.storage.sql.exec("UPDATE tasks SET done=?, done_at=? WHERE id=?", done ? 1 : 0, done ? Date.now() : null, t.id);
+    // the recap is about chat, so tasks added in the dashboard stay out; finishing a finished task counts nothing
+    if (!done) this.finished.remove(t.id);
+    else if (!t.done && t.userId !== STREAMER.userId) this.finished.add(t, Date.now());
+    this.broadcastRecap();
+  }
+
+  // ---------- recap ----------
+  /** The numbers so far, and how many ms the closing screen still has (0 = the overlay shows the list). */
+  private recapState() {
+    const now = Date.now();
+    const recap = this.finished.summary(now);
+    if (!recap.total) this.recapUntil = 0;
+    return { recap, recapLeft: Math.max(0, this.recapUntil - now) };
+  }
+  private broadcastRecap() { this.broadcast({ t: "recap", ...this.recapState() }); }
+
+  private showRecap(): Rejection | null {
+    if (!this.finished.summary(Date.now()).total) return "no recap";
+    this.recapUntil = Date.now() + this.settings.recapSeconds * 1000;
+    this.broadcastRecap();
+    return null;
+  }
+
+  private stopRecap() {
+    this.recapUntil = 0;
+    this.broadcastRecap();
   }
 
   // ---------- focus timer ----------
@@ -218,7 +249,7 @@ export class ChannelRoom extends DurableObject<Env> {
       case "undo": {
         const t = this.pick(user.userId, cmd.index, cmd.kind === "done" ? "open" : "done");
         if (!t) return "no task";
-        this.setDone(t.id, cmd.kind === "done");
+        this.setDone(t, cmd.kind === "done");
         changed = true; ev(cmd.kind === "done" ? "done" : "undone", t.text);
         break;
       }
@@ -233,6 +264,8 @@ export class ChannelRoom extends DurableObject<Env> {
         const t = this.pick(user.userId, cmd.index, "any");
         if (!t) return "no task";
         this.ctx.storage.sql.exec("DELETE FROM tasks WHERE id=?", t.id);
+        // viewers can take back what they did; clearing the list doesn't touch the count
+        if (t.done) { this.finished.remove(t.id); this.broadcastRecap(); }
         changed = true;
         break;
       }
@@ -252,6 +285,8 @@ export class ChannelRoom extends DurableObject<Env> {
       case "clearUser":
         if (!isMod(user)) return "mods only";
         this.ctx.storage.sql.exec("DELETE FROM tasks WHERE login=?", cmd.login);
+        this.finished.removeUser(cmd.login);
+        this.broadcastRecap();
         changed = true;
         break;
       case "timerStart":
@@ -261,6 +296,16 @@ export class ChannelRoom extends DurableObject<Env> {
         if (refused) return refused;
         break;
       }
+      case "recapShow": {
+        if (!isMod(user)) return "mods only";
+        const refused = this.showRecap();
+        if (refused) return refused;
+        break;
+      }
+      case "recapStop":
+        if (!isMod(user)) return "mods only";
+        this.stopRecap();
+        break;
     }
     if (changed) this.broadcastTasks();
     if (event) this.broadcast({ t: "event", ...(event as object) });
@@ -325,7 +370,7 @@ export class ChannelRoom extends DurableObject<Env> {
     for (const ws of this.ctx.getWebSockets("admin")) if (ws !== except) this.send(ws, { t: "presence", overlays });
   }
   private snapshot() {
-    return { t: "state", tasks: this.tasks(), settings: this.settings, ...this.timerState(), chat: { connected: !!this.irc, channel: this.settings.twitchLogin } };
+    return { t: "state", tasks: this.tasks(), settings: this.settings, ...this.timerState(), ...this.recapState(), chat: { connected: !!this.irc, channel: this.settings.twitchLogin } };
   }
 
   async fetch(request: Request): Promise<Response> {
@@ -379,6 +424,7 @@ export class ChannelRoom extends DurableObject<Env> {
       await this.ctx.storage.deleteAll();
       this.settings = DEFAULT_SETTINGS;
       this.timer = null;
+      this.recapUntil = 0;
       return Response.json({ ok: true });
     }
     return new Response("not found", { status: 404 });
@@ -402,7 +448,10 @@ export class ChannelRoom extends DurableObject<Env> {
     await this.reportStats().catch(() => {});
     const sockets = this.ctx.getWebSockets();
     await this.ensureIrc();
-    if (sockets.length > 0) await this.ctx.storage.setAlarm(Date.now() + 60_000);
+    if ((this.finished.expiresAt() ?? Infinity) <= Date.now()) this.broadcastRecap(); // deletes the old entries too
+    // with nobody connected, wake up once more to delete the names kept for the recap
+    const next = sockets.length > 0 ? Date.now() + 60_000 : this.finished.expiresAt();
+    if (next !== null) await this.ctx.storage.setAlarm(next);
   }
 
   async webSocketMessage(ws: WebSocket, raw: string | ArrayBuffer) {
@@ -427,7 +476,7 @@ export class ChannelRoom extends DurableObject<Env> {
       case "toggle": {
         const t = this.tasks().find((x) => x.id === id);
         if (!t) return;
-        this.setDone(id, !t.done);
+        this.setDone(t, !t.done);
         this.broadcastTasks();
         if (!t.done) this.broadcast({ t: "event", kind: "done", user: t.displayName, color: t.color, text: t.text });
         return;
@@ -472,6 +521,18 @@ export class ChannelRoom extends DurableObject<Env> {
       }
       case "timer-stop":
         this.stopTimer();
+        return;
+      case "recap-show": {
+        const refused = this.showRecap();
+        if (refused) this.send(ws, { t: "error", message: refused });
+        return;
+      }
+      case "recap-stop":
+        this.stopRecap();
+        return;
+      case "recap-reset":
+        this.finished.reset();
+        this.stopRecap();
         return;
       case "simulate": {
         const login = String(msg.login ?? "viewer").toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0, 25) || "viewer";

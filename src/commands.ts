@@ -123,6 +123,11 @@ export function parseCommand(message: string, settings: Pick<Settings, "prefix">
   return null;
 }
 
+/** True only for the command Twitch itself sends before it restarts a connection. */
+export function isServerReconnect(line: string): boolean {
+  return /^(?:@\S+ )?(?::[^\s!]+ )?RECONNECT\s*$/.test(line);
+}
+
 /** Parse a raw Twitch IRC line (with tags) into a PRIVMSG event, or null. */
 export function parseIrcPrivmsg(line: string): { id: string; user: ChatUser; text: string } | null {
   let rest = line;

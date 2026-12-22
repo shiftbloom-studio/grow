@@ -68,6 +68,12 @@ describe("isServerReconnect", () => {
     expect(isServerReconnect("PING :tmi.twitch.tv")).toBe(false);
     expect(isServerReconnect(":tmi.twitch.tv 001 justinfan1 :Welcome")).toBe(false);
   });
+  it("accepts a tagged server line and ignores viewers' messages", () => {
+    const viewer = "@badges=;id=1 :bob!bob@bob.tmi.twitch.tv PRIVMSG #chan :";
+    expect(isServerReconnect("@time=1 :tmi.twitch.tv RECONNECT")).toBe(true);
+    expect(isServerReconnect(`${viewer}please RECONNECT now`)).toBe(false);
+    expect(isServerReconnect(`${viewer}RECONNECT`)).toBe(false);
+  });
 });
 
 describe("parseIrcPrivmsg", () => {

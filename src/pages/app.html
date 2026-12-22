@@ -155,6 +155,7 @@
     <h3>Save this key now<span class="seed">.</span></h3>
     <div class="muted">It's your login on other devices, and we won't show it again.</div>
     <code id="welcomeKey"></code>
+    <p id="welcomeWarn" role="alert" hidden>The new key works, but dashboards already open on other devices may still be connected. Save this key, then choose "New dashboard key" again to close them.</p>
     <div class="row" style="flex-wrap:wrap">
       <button class="btn sm" id="copyKey">Copy</button>
       <button class="btn sm" id="downloadKey">Save as .txt</button>
@@ -321,9 +322,9 @@
   }
 
   let keyHandled = false;
-  function showKey(k) {
+  function showKey(k, othersClosed = true) {
     keyHandled = false; $("dismiss").disabled = true;
-    $("welcome").hidden = false; $("welcomeKey").textContent = k;
+    $("welcome").hidden = false; $("welcomeKey").textContent = k; $("welcomeWarn").hidden = othersClosed;
   }
   const keyStep = () => { keyHandled = true; $("dismiss").disabled = false; $("dismiss").title = ""; };
 
@@ -557,7 +558,7 @@
   };
   $("rotAdmin").onclick = async () => {
     if (!(await ask("Make a new dashboard key?", "Other devices get signed out.", "New dashboard key"))) return;
-    const r = await post("/api/rotate-admin").then((r) => r.json()); showKey(r.adminKey); scrollTo(0, 0);
+    const r = await post("/api/rotate-admin").then((r) => r.json()); showKey(r.adminKey, r.othersClosed); scrollTo(0, 0);
   };
   $("del").onclick = async () => {
     if (!(await ask("Delete overlay", "Type DELETE to remove this overlay and all its tasks.", "Delete overlay", true, "DELETE"))) return;

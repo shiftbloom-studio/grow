@@ -280,9 +280,10 @@ async function handleApi(req: Request, env: Env, url: URL, ctx: ExecutionContext
       env.DB.prepare("DELETE FROM sessions WHERE channel_id = ? AND token_hash != ?").bind(ch.id, session),
     ]);
     // the old key is already gone, so the new one has to reach its owner even if this call fails
-    await stub(env, ch.id).fetch(`https://do/kick-admins?keep=${session}`, { method: "POST" }).catch((err) => console.error("closing open dashboards failed", err));
+    const othersClosed = await stub(env, ch.id).fetch(`https://do/kick-admins?keep=${session}`, { method: "POST" })
+      .then((r) => r.ok, (err) => { console.error("closing open dashboards failed", err); return false; });
     await track(env, ctx, "dashboard_key_rotated", ch.id);
-    return json({ adminKey });
+    return json({ adminKey, othersClosed });
   }
 
   if (path === "/api/delete-channel") {

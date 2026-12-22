@@ -65,6 +65,11 @@
   .grip { cursor: grab; color: var(--ink-40); user-select: none; font-size: 12px; letter-spacing: -2px; }
   .muted { color: var(--ink-60); font-size: 14px; }
   .muted code, .cmds code { font-family: var(--mono); font-size: 12.5px; background: var(--paper); padding: 2px 6px; border-radius: 6px; color: var(--ink); }
+  .timer-run { display: flex; align-items: baseline; gap: 14px; flex-wrap: wrap; }
+  .timer-run b { font: 500 34px/1 var(--mono); letter-spacing: -.04em; }
+  .timer-run span { flex: 1; color: var(--ink-60); }
+  .timer-form { display: flex; gap: 10px; align-items: flex-end; flex-wrap: wrap; }
+  .timer-form label { flex: 1; min-width: 110px; }
   .url { font: 400 13px/1.4 var(--mono); background: var(--paper); border: 1.5px solid var(--ink-12); border-radius: 12px; padding: 11px 14px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; flex: 1; min-width: 0; filter: blur(4px); transition: filter .24s var(--ease-settle); cursor: pointer; }
   .url.reveal, .url:hover { filter: none; }
   iframe { width: 100%; height: 380px; border: 0; border-radius: 16px; background: repeating-conic-gradient(#efe8e5 0 25%, #f7f2f0 0 50%) 0 0/24px 24px; margin-top: 14px; }
@@ -178,6 +183,17 @@
       </div>
     </div>
     <div class="panel">
+      <div class="label">focus timer</div><h2>Work, then a break<span class="seed">.</span></h2>
+      <form class="timer-form" id="timerForm" novalidate>
+        <label class="f">Focus (min)<input type="number" id="focusMin" min="1" max="180" step="1" value="25"></label>
+        <label class="f">Break (min)<input type="number" id="breakMin" min="0" max="60" step="1" value="5"></label>
+        <button class="btn primary" type="submit">Start timer</button>
+      </form>
+      <div class="timer-run" id="timerRun" hidden><b id="timerLeft" role="timer"></b><span id="timerPhase"></span><button class="btn sm" type="button" id="timerStop">Stop timer</button></div>
+      <div class="err" id="timerErr" role="alert"></div>
+      <p class="muted" style="margin:0">The countdown shows above the list on your overlay. Set the break to 0 to go without one. Mods can type <code id="timerCmd">!timer 25 5</code> in chat.</p>
+    </div>
+    <div class="panel">
       <div class="label">chat log</div><h2>What chat just typed<span class="seed">.</span></h2>
       <ul class="log" id="log"><li class="muted" style="display:block;border:0">No commands yet. They show up here as soon as someone types one.</li></ul>
     </div>
@@ -271,6 +287,8 @@
     "not allowed": (u, d) => `Only ${ROLE_NAMES[d] || "mods"} can add tasks right now.`,
     "mods only": (u) => `${u}, that one is for mods.`,
     "no task": (u, d) => d ? `${u}, you don't have a task ${d}.` : `${u}, you don't have a task.`,
+    "timer range": () => "A timer runs 1 to 180 minutes, with a break of up to 60.",
+    "no timer": () => "There's no timer running.",
     cooldown: () => "too fast, ignored",
   };
   /** The sentence for a refused command, or null when the result isn't a refusal. */
@@ -338,7 +356,8 @@
     ws.onopen = () => { retry = 0; conn("on"); const q = outbox; outbox = []; q.forEach((m) => ws.send(m)); };
     ws.onmessage = (e) => {
       const m = JSON.parse(e.data);
-      if (m.t === "state") { tasks = m.tasks; settings = m.settings; renderTasks(); renderSettings(); chat(m.chat); }
+      if (m.t === "state") { tasks = m.tasks; settings = m.settings; renderTasks(); renderSettings(); setTimer(m); chat(m.chat); }
+      else if (m.t === "timer") setTimer(m);
       else if (m.t === "tasks") { tasks = m.tasks; renderTasks(); }
       else if (m.t === "settings") { settings = m.settings; renderSettings(); if (awaitingSave) { awaitingSave = false; flashSaved(); } }
       else if (m.t === "chat") chat(m);
@@ -389,6 +408,29 @@
     if (all && !$("setupPanel").hidden) store.set("grow:setupDone:" + me.id, "1");
     $("setupPanel").hidden = all || store.get("grow:setupDone:" + me.id) === "1";
   }
+
+  // ---------- focus timer ----------
+  let timer = null, clockBase = 0;
+  function setTimer(m) { timer = m.timer || null; clockBase = m.now - performance.now(); renderTimer(); }
+  function renderTimer() {
+    const now = clockBase + performance.now(); // server time, whatever this PC's clock says
+    const running = !!timer && now < timer.breakEndsAt;
+    $("timerForm").hidden = running; $("timerRun").hidden = !running;
+    if (!running) return;
+    const focus = now < timer.focusEndsAt;
+    const secs = Math.ceil(((focus ? timer.focusEndsAt : timer.breakEndsAt) - now) / 1000);
+    $("timerLeft").textContent = Math.floor(secs / 60) + ":" + String(secs % 60).padStart(2, "0");
+    $("timerPhase").textContent = !focus ? "of the break left" : timer.breakMin ? `left, then a ${timer.breakMin} minute break` : "left";
+  }
+  setInterval(() => timer && renderTimer(), 250);
+  $("timerForm").onsubmit = (e) => {
+    e.preventDefault();
+    const f = $("focusMin"), b = $("breakMin");
+    const ok = f.value !== "" && f.validity.valid && b.validity.valid;
+    $("timerErr").textContent = ok ? "" : REASONS["timer range"]();
+    if (ok) send({ op: "timer-start", focusMin: Number(f.value), breakMin: Number(b.value) });
+  };
+  $("timerStop").onclick = () => send({ op: "timer-stop" });
 
   // ---------- tasks ----------
   function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
@@ -462,8 +504,9 @@
     }
     $("wHint").textContent = settings.width + 20; $("hHint").textContent = settings.maxHeight + 80;
     const p = settings.prefix;
+    $("timerCmd").textContent = p + "timer 25 5";
     $("cmdHelp").replaceChildren();
-    [[p + "task <text>", "adds a task"], [p + "done [n]", "finishes your first (or n-th) task"], [p + "undo [n]", "reopens it"], [p + "edit [n] <text>", "changes the text"], [p + "remove [n]", "deletes it"], [p + "mytasks", "highlights your tasks"], [p + "cleardone, " + p + "clearall, " + p + "clearuser @name", "for you and your mods"]]
+    [[p + "task <text>", "adds a task"], [p + "done [n]", "finishes your first (or n-th) task"], [p + "undo [n]", "reopens it"], [p + "edit [n] <text>", "changes the text"], [p + "remove [n]", "deletes it"], [p + "mytasks", "highlights your tasks"], [p + "timer 25 5, " + p + "timer stop", "for you and your mods"], [p + "cleardone, " + p + "clearall, " + p + "clearuser @name", "for you and your mods"]]
       .forEach(([c, d]) => { const li = el("li"); li.append(el("code", "", c), " " + d); $("cmdHelp").append(li); });
     if (chatState) chat(chatState);
     renderSetup();

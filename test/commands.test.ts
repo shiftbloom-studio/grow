@@ -1,9 +1,17 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 shiftbloom studio and contributors
 import { describe, expect, it } from "vitest";
-import { cleanText, numberTasks, parseCommand, parseIrcPrivmsg, hasRole } from "../src/commands";
+import { cleanText, makeTimer, numberTasks, parseCommand, parseIrcPrivmsg, hasRole } from "../src/commands";
 
 const S = { prefix: "!" };
+
+describe("makeTimer", () => {
+  it("stores end times and refuses minutes out of range", () => {
+    expect(makeTimer(25, 5, 1000)).toEqual({ focusMin: 25, breakMin: 5, focusEndsAt: 1_501_000, breakEndsAt: 1_801_000 });
+    expect(makeTimer(50, 0, 0)).toMatchObject({ focusEndsAt: 3_000_000, breakEndsAt: 3_000_000 });
+    for (const [f, b] of [[0, 5], [181, 0], [25, 61], [25, -1], [1.5, 0], [Number.NaN, 0]]) expect(makeTimer(f, b, 0)).toBeNull();
+  });
+});
 
 describe("parseCommand", () => {
   it("parses add aliases", () => {
@@ -26,6 +34,14 @@ describe("parseCommand", () => {
   it("parses clearuser", () => {
     expect(parseCommand("!clearuser @Viewer_One", S)).toEqual({ kind: "clearUser", login: "viewer_one" });
     expect(parseCommand("!clearuser", S)).toBeNull();
+  });
+  it("parses the focus timer", () => {
+    expect(parseCommand("!timer 25 5", S)).toEqual({ kind: "timerStart", focusMin: 25, breakMin: 5 });
+    expect(parseCommand("!timer 50", S)).toEqual({ kind: "timerStart", focusMin: 50, breakMin: 0 });
+    expect(parseCommand("!timer 25 minutes", S)).toEqual({ kind: "timerStart", focusMin: 25, breakMin: 0 });
+    expect(parseCommand("!timer STOP", S)).toEqual({ kind: "timerStop" });
+    expect(parseCommand("!timer", S)).toBeNull();
+    expect(parseCommand("!timer soon", S)).toBeNull();
   });
 });
 

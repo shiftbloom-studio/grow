@@ -15,7 +15,13 @@
   .count { font-variant-numeric:tabular-nums; font-weight:600; color:var(--accent); font-size:.85em; }
   .bar { height:3px; background:rgba(255,255,255,.08); }
   .bar > i { display:block; height:100%; width:0; background:var(--accent); transition:width .6s cubic-bezier(.2,.8,.2,1); box-shadow:0 0 12px var(--accent); }
-  .viewport { max-height:var(--mh); overflow:hidden; position:relative; }
+  .timer { display:flex; align-items:baseline; gap:.7em; padding:.5em 1em .55em; border-bottom:1px solid var(--border); }
+  .timer[hidden] { display:none; }
+  .timer .left { font-size:2em; line-height:1.1; font-weight:700; font-variant-numeric:tabular-nums; }
+  .timer .phase { font-weight:600; }
+  .timer .next { margin-left:auto; color:var(--muted); font-size:.85em; white-space:nowrap; overflow:hidden; }
+  .timer.break .left { color:var(--accent); }
+  .viewport { max-height:max(4em, calc(var(--mh) - var(--th, 0px))); overflow:hidden; position:relative; }
   .viewport.fade { -webkit-mask-image:linear-gradient(transparent, #000 1.2em, #000 calc(100% - 1.2em), transparent); mask-image:linear-gradient(transparent, #000 1.2em, #000 calc(100% - 1.2em), transparent); }
   .scroller.anim { animation:scroll var(--dur,20s) linear infinite; }
   @keyframes scroll { from { transform:translateY(0) } to { transform:translateY(calc(-1 * var(--h))) } }
@@ -48,6 +54,7 @@
   body.theme-minimal .head { border-bottom-color:rgba(255,255,255,.25); }
   body.theme-neon { --bg:rgba(8,6,20,.82); --border:var(--accent); }
   body.theme-neon .card { box-shadow:0 0 18px color-mix(in srgb, var(--accent) 55%, transparent), inset 0 0 18px color-mix(in srgb, var(--accent) 20%, transparent); }
+  body.theme-minimal .timer { border-bottom-color:rgba(255,255,255,.25); }
   body.theme-neon .title { text-shadow:0 0 8px var(--accent); }
   body.theme-paper { --bg:#fbf7ef; --fg:#2a2620; --muted:rgba(42,38,32,.5); --border:rgba(42,38,32,.12); --font:"Nunito","Segoe UI",system-ui,sans-serif; }
   body.theme-paper .task.done .box::after { border-color:#fbf7ef; }
@@ -56,6 +63,9 @@
   body.theme-bloom .head { border-bottom:1.5px solid #1A1216; }
   body.theme-bloom .title { font-family:"Clash Display","General Sans",sans-serif; font-weight:600; letter-spacing:-.02em; }
   body.theme-bloom .count { font-family:"JetBrains Mono",ui-monospace,monospace; color:#C81040; }
+  body.theme-bloom .timer { border-bottom-width:1.5px; }
+  body.theme-bloom .timer .left { font-family:"JetBrains Mono",ui-monospace,monospace; font-weight:500; letter-spacing:-.04em; }
+  body.theme-bloom .timer.break .left { color:#C81040; }
   body.theme-bloom .bar > i { box-shadow:none; }
   body.theme-bloom .who { color:rgba(26,18,22,.6) !important; font-family:"JetBrains Mono",ui-monospace,monospace; font-weight:500; font-size:.66em; letter-spacing:.14em; text-transform:uppercase; }
   body.theme-bloom .box { border-radius:50%; border-width:1.5px; }
@@ -76,6 +86,7 @@
 <div class="card" id="card">
   <div class="head"><div class="title" id="title">Tasks</div><div class="count" id="count">0/0</div></div>
   <div class="bar"><i id="bar"></i></div>
+  <div class="timer" id="timer" role="timer" hidden><span class="left" id="timerLeft"></span><span class="phase" id="timerPhase"></span><span class="next" id="timerNext"></span></div>
   <div class="viewport" id="viewport"><div class="scroller" id="scroller"><div class="list" id="list"></div></div></div>
 </div>
 <div class="toast" id="toast"></div>
@@ -87,6 +98,7 @@
   if (params.has("preview")) document.body.classList.add("preview");
   const $ = (id) => document.getElementById(id);
   let tasks = [], settings = null, ws = null, retry = 0, toastTimer = null, queue = [];
+  let timer = null, clockBase = 0, phase = null;
   const TEXT = {
     en: {
       added: " added: ", done: " finished: ", undone: " reopened: ",
@@ -96,7 +108,13 @@
       "list full": () => "The list is full. A mod can clear finished tasks.",
       "not allowed": (d) => `Only ${({ subscriber: "subscribers", vip: "VIPs", moderator: "mods", broadcaster: "mods" })[d] || "mods"} can add tasks right now.`,
       "mods only": () => "{u}, that one is for mods.",
+      "timer range": () => "Focus is 1 to 180 min, breaks up to 60.",
+      "no timer": () => "There's no timer running.",
       "no task": (d) => d ? `{u}, you don't have a task ${d}.` : "{u}, you don't have a task.",
+      focus: "Focus", break: "Break",
+      next: (min) => `then ${min} min break`,
+      focusOver: (t) => t.breakMin ? `Time for a ${t.breakMin} minute break.` : t.focusMin === 1 ? "1 minute is up." : `${t.focusMin} minutes are up.`,
+      breakOver: () => "Break's over, back to it.",
     },
   };
   const tr = () => TEXT.en;
@@ -192,6 +210,8 @@
       const texts = tr();
       const fn = Object.hasOwn(texts, ev.reason) && typeof texts[ev.reason] === "function" ? texts[ev.reason] : null;
       (fn ? fn(ev.detail) : ev.reason).split("{u}").forEach((part, i) => { if (i) t.append(el("b", "", ev.user)); t.append(document.createTextNode(part)); });
+    } else if (ev.kind === "timer") {
+      t.append(document.createTextNode(ev.text));
     } else {
       const who = el("b", "", ev.user); who.style.color = ev.color;
       t.append(who);
@@ -199,11 +219,54 @@
       t.append(document.createTextNode(ev.text));
     }
     t.classList.add("show");
-    toastTimer = setTimeout(() => { t.classList.remove("show"); toastTimer = setTimeout(nextToast, 500); }, 3200);
+    toastTimer = setTimeout(() => { t.classList.remove("show"); toastTimer = setTimeout(nextToast, 500); }, ev.hold || 3200);
   }
 
+  // ---------- focus timer: counts down to the end times the server keeps, so a reload shows the right rest ----------
+  // performance.now() keeps ticking evenly when the PC corrects its clock
+  const serverNow = () => clockBase + performance.now();
+  const phaseAt = (now) => !timer ? null : now < timer.focusEndsAt ? "focus" : now < timer.breakEndsAt ? "break" : null;
+
+  function setTimer(m) {
+    timer = m.timer || null;
+    if (m.now) clockBase = m.now - performance.now();
+    phase = phaseAt(serverNow());
+    renderTimer();
+  }
+
+  function renderTimer() {
+    const row = $("timer");
+    const was = row.hidden ? 0 : row.offsetHeight;
+    row.hidden = !phase;
+    if (phase) {
+      const secs = Math.ceil(((phase === "focus" ? timer.focusEndsAt : timer.breakEndsAt) - serverNow()) / 1000);
+      row.classList.toggle("break", phase === "break");
+      $("timerLeft").textContent = Math.floor(secs / 60) + ":" + String(secs % 60).padStart(2, "0");
+      $("timerPhase").textContent = tr()[phase];
+      $("timerNext").textContent = phase === "focus" && timer.breakMin ? tr().next(timer.breakMin) : "";
+      // on a narrow card the countdown stays and the hint goes
+      if ($("timerNext").scrollWidth > $("timerNext").clientWidth) $("timerNext").textContent = "";
+    }
+    // the list gives up the timer's height, so the card still fits the size set in OBS
+    const height = row.hidden ? 0 : row.offsetHeight;
+    if (height !== was) { document.documentElement.style.setProperty("--th", height + "px"); if (settings) setupScroll(applySettings()); }
+  }
+
+  setInterval(() => {
+    if (!phase) return;
+    const now = serverNow(), before = phase;
+    phase = phaseAt(now);
+    if (phase !== before) {
+      const endedAt = phase === "break" ? timer.focusEndsAt : timer.breakEndsAt;
+      const text = phase === "break" || !timer.breakMin ? tr().focusOver(timer) : tr().breakOver();
+      // a source that slept through the end doesn't announce it late
+      if (now - endedAt < 10_000 && params.get("toasts") !== "0") toast({ kind: "timer", text, hold: 8000 });
+    }
+    renderTimer();
+  }, 250);
+
   let revoked = false;
-  function revoke() { revoked = true; tasks = []; $("list").replaceChildren(el("div", "empty", tr().revoked)); $("count").textContent = ""; }
+  function revoke() { revoked = true; tasks = []; setTimer({ timer: null }); $("list").replaceChildren(el("div", "empty", tr().revoked)); $("count").textContent = ""; }
   function connect() {
     const proto = location.protocol === "https:" ? "wss:" : "ws:";
     ws = new WebSocket(proto + "//" + location.host + "/ws/" + key + (params.has("preview") ? "?preview=1" : ""));
@@ -211,7 +274,8 @@
     ws.onmessage = (e) => {
       const m = JSON.parse(e.data);
       if (m.t === "revoked") return revoke();
-      if (m.t === "state") { tasks = m.tasks; settings = m.settings; render(); }
+      if (m.t === "state") { tasks = m.tasks; settings = m.settings; render(); setTimer(m); }
+      else if (m.t === "timer") setTimer(m);
       else if (m.t === "tasks") { tasks = m.tasks; render(); }
       else if (m.t === "settings") { settings = m.settings; render(); }
       else if (m.t === "event") {

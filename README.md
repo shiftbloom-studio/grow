@@ -12,6 +12,7 @@ grow puts a to-do list on your stream that your chat can edit. Viewers add goals
 ## Features
 
 - Chat commands for viewers to add, finish, edit and remove their own tasks, plus moderation commands for mods.
+- A focus timer: `!timer 25 5` counts down 25 minutes of work and a 5 minute break above the list. You can also start it from the dashboard.
 - A transparent OBS browser source that updates live, with five themes and settings you change from the dashboard.
 - No bot account: grow reads chat anonymously, and only while an overlay or the dashboard is open.
 - Read-only overlay links you can rotate, a dashboard key instead of a password, and optional sign-in with Twitch.
@@ -36,6 +37,8 @@ No bot account is needed. grow reads chat anonymously and only while an overlay 
 | `!edit [n] <text>` | everyone | change a task |
 | `!remove [n]` | everyone | delete a task |
 | `!mytasks` | everyone | highlight your tasks on the overlay |
+| `!timer <minutes> [break]` | mods, broadcaster | start a countdown (1 to 180 minutes) and an optional break (up to 60) |
+| `!timer stop` | mods, broadcaster | end the countdown early |
 | `!cleardone`, `!clearall`, `!clearuser @name` | mods, broadcaster | moderation |
 
 `n` is the small number the overlay shows next to a viewer's task. Finished tasks keep their number, also when the overlay hides them.
@@ -60,7 +63,7 @@ Dashboard ───────ws──────┤   Worker (router, auth)  
 | Part | File | Role |
 | --- | --- | --- |
 | Worker | `src/index.ts` | pages, REST API, cookie sessions, optional Twitch OAuth, security headers |
-| Durable Object `ChannelRoom` | `src/channel.ts` | one per channel; owns tasks, applies chat commands, fans out updates |
+| Durable Object `ChannelRoom` | `src/channel.ts` | one per channel; owns tasks and the focus timer, applies chat commands, fans out updates |
 | Parser | `src/commands.ts` | chat commands and Twitch IRC lines |
 | Fonts | `src/fonts.ts` | serves the brand fonts from the Worker's own origin, cached at the edge |
 | Legal pages | `src/legal.ts` | imprint and privacy policy (EN, DE) from the `LEGAL_*` secrets |

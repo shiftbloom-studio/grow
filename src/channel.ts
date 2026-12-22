@@ -1,18 +1,18 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 shiftbloom studio and contributors
 import { DurableObject } from "cloudflare:workers";
-import { cleanText, isMod, hasRole, numberTasks, parseCommand, parseIrcPrivmsg } from "./commands";
-import { DEFAULT_SETTINGS, type ChatUser, type Env, type Settings, type Task } from "./types";
+import { cleanText, isMod, hasRole, makeTimer, numberTasks, parseCommand, parseIrcPrivmsg } from "./commands";
+import { DEFAULT_SETTINGS, type ChatUser, type Env, type Settings, type Task, type Timer } from "./types";
 import { phCapture, phKey } from "./posthog";
 
 type SocketRole = "admin" | "overlay";
 interface Attachment { role: SocketRole; preview?: boolean }
 
 /** Why a chat command did nothing. Shown on the overlay (if enabled) and in the dashboard log. */
-export type Rejection = "limit" | "list full" | "not allowed" | "mods only" | "no task" | "cooldown";
+export type Rejection = "limit" | "list full" | "not allowed" | "mods only" | "no task" | "timer range" | "no timer" | "cooldown";
 export interface LogEntry { at: number; user: string; text: string; result: string; detail?: number | string }
 
-const VERBS: Record<string, string> = { add: "added", done: "finished", undo: "reopened", edit: "edited", remove: "removed", mine: "highlighted", clearDone: "cleared finished", clearAll: "cleared the list", clearUser: "cleared a viewer" };
+const VERBS: Record<string, string> = { add: "added", done: "finished", undo: "reopened", edit: "edited", remove: "removed", mine: "highlighted", clearDone: "cleared finished", clearAll: "cleared the list", clearUser: "cleared a viewer", timerStart: "started the timer", timerStop: "stopped the timer" };
 
 const STREAMER: ChatUser = { userId: "streamer", login: "streamer", displayName: "Streamer", color: "", roles: ["everyone", "broadcaster"] };
 const PALETTE = ["#ff7a90", "#ffb86b", "#ffe66d", "#7cf29c", "#6bd5ff", "#9d8cff", "#ff8cf0", "#8cffe4"];
@@ -55,10 +55,11 @@ export async function channelRef(id: string) {
 }
 
 /** Dashboard actions that are counted; anything else a client sends is not a key in the stats. */
-const DASHBOARD_OPS = new Set(["add", "toggle", "edit", "delete", "move", "clearDone", "clearAll", "settings", "simulate", "delete-many"]);
+const DASHBOARD_OPS = new Set(["add", "toggle", "edit", "delete", "move", "clearDone", "clearAll", "settings", "simulate", "delete-many", "timer-start", "timer-stop"]);
 
 export class ChannelRoom extends DurableObject<Env> {
   private settings: Settings = DEFAULT_SETTINGS;
+  private timer: Timer | null = null;
   private irc: WebSocket | null = null;
   private ircChannel = "";
   private ircConnecting = false;
@@ -79,6 +80,7 @@ export class ChannelRoom extends DurableObject<Env> {
         created_at INTEGER NOT NULL, done_at INTEGER, position REAL NOT NULL)`);
       const stored = await ctx.storage.get<Partial<Settings>>("settings");
       this.settings = { ...DEFAULT_SETTINGS, ...(stored || {}) };
+      this.timer = (await ctx.storage.get<Timer>("timer")) ?? null;
     });
   }
 
@@ -124,6 +126,32 @@ export class ChannelRoom extends DurableObject<Env> {
 
   private setDone(id: string, done: boolean) {
     this.ctx.storage.sql.exec("UPDATE tasks SET done=?, done_at=? WHERE id=?", done ? 1 : 0, done ? Date.now() : null, id);
+  }
+
+  // ---------- focus timer ----------
+  /** The running timer, or null once its last phase is over. */
+  private currentTimer(): Timer | null {
+    return this.timer && this.timer.breakEndsAt > Date.now() ? this.timer : null;
+  }
+
+  /** The timer plus the server clock, so a streaming PC with a wrong clock still counts right. */
+  private timerState() { return { timer: this.currentTimer(), now: Date.now() }; }
+
+  private startTimer(focusMin: number, breakMin: number): Rejection | null {
+    const timer = makeTimer(focusMin, breakMin, Date.now());
+    if (!timer) return "timer range";
+    this.timer = timer;
+    void this.ctx.storage.put("timer", timer);
+    this.broadcast({ t: "timer", ...this.timerState() });
+    return null;
+  }
+
+  private stopTimer(): Rejection | null {
+    if (!this.currentTimer()) return "no timer";
+    this.timer = null;
+    void this.ctx.storage.delete("timer");
+    this.broadcast({ t: "timer", ...this.timerState() });
+    return null;
   }
 
   // ---------- chat ----------
@@ -226,6 +254,13 @@ export class ChannelRoom extends DurableObject<Env> {
         this.ctx.storage.sql.exec("DELETE FROM tasks WHERE login=?", cmd.login);
         changed = true;
         break;
+      case "timerStart":
+      case "timerStop": {
+        if (!isMod(user)) return "mods only";
+        const refused = cmd.kind === "timerStart" ? this.startTimer(cmd.focusMin, cmd.breakMin) : this.stopTimer();
+        if (refused) return refused;
+        break;
+      }
     }
     if (changed) this.broadcastTasks();
     if (event) this.broadcast({ t: "event", ...(event as object) });
@@ -290,7 +325,7 @@ export class ChannelRoom extends DurableObject<Env> {
     for (const ws of this.ctx.getWebSockets("admin")) if (ws !== except) this.send(ws, { t: "presence", overlays });
   }
   private snapshot() {
-    return { t: "state", tasks: this.tasks(), settings: this.settings, chat: { connected: !!this.irc, channel: this.settings.twitchLogin } };
+    return { t: "state", tasks: this.tasks(), settings: this.settings, ...this.timerState(), chat: { connected: !!this.irc, channel: this.settings.twitchLogin } };
   }
 
   async fetch(request: Request): Promise<Response> {
@@ -331,6 +366,7 @@ export class ChannelRoom extends DurableObject<Env> {
       await this.ctx.storage.deleteAlarm();
       await this.ctx.storage.deleteAll();
       this.settings = DEFAULT_SETTINGS;
+      this.timer = null;
       return Response.json({ ok: true });
     }
     return new Response("not found", { status: 404 });
@@ -417,6 +453,14 @@ export class ChannelRoom extends DurableObject<Env> {
         this.broadcastChat();
         return;
       }
+      case "timer-start": {
+        const refused = this.startTimer(Number(msg.focusMin), Number(msg.breakMin));
+        if (refused) this.send(ws, { t: "error", message: refused });
+        return;
+      }
+      case "timer-stop":
+        this.stopTimer();
+        return;
       case "simulate": {
         const login = String(msg.login ?? "viewer").toLowerCase().replace(/[^a-z0-9_]/g, "").slice(0, 25) || "viewer";
         const allowed: ChatUser["roles"] = ["subscriber", "vip", "moderator"];

@@ -4,6 +4,9 @@ All notable changes to this project are listed here.
 
 ## Unreleased
 
+### Security
+- A new dashboard key also closes dashboards that are still open on other devices. They have to sign in again with the new key.
+
 ### Added
 - A focus timer. `!timer 25 5` from you or a mod shows a 25 minute countdown above the list, then a 5 minute break, with a notice when each part ends. `!timer stop` ends it early, and the dashboard has the same controls. Refresh the browser source in OBS once to see it.
 - The overlay shows a small number next to each viewer's task, the same one `!done 2`, `!undo 2`, `!edit 2` and `!remove 2` use. Refresh the browser source in OBS once to see it; the link stays the same.

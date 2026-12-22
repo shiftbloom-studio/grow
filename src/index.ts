@@ -249,7 +249,8 @@ async function handleApi(req: Request, env: Env, url: URL, ctx: ExecutionContext
   if (path === "/api/ws") {
     if (req.headers.get("Upgrade") !== "websocket") return json({ error: "expected websocket" }, 426);
     if (!sameOrigin(req, true)) return json({ error: "bad origin" }, 403);
-    return stub(env, ch.id).fetch("https://do/ws?role=admin", req);
+    const session = await sha256(getCookie(req, SESSION_COOKIE) || "");
+    return stub(env, ch.id).fetch(`https://do/ws?role=admin&session=${session}`, req);
   }
 
   if (req.method !== "POST" || !sameOrigin(req)) return json({ error: "not found" }, 404);
@@ -273,10 +274,13 @@ async function handleApi(req: Request, env: Env, url: URL, ctx: ExecutionContext
 
   if (path === "/api/rotate-admin") {
     const adminKey = `grow_${randomId(36)}`;
+    const session = await sha256(getCookie(req, SESSION_COOKIE) || "");
     await env.DB.batch([
       env.DB.prepare("UPDATE channels SET admin_key_hash = ? WHERE id = ?").bind(await sha256(adminKey), ch.id),
-      env.DB.prepare("DELETE FROM sessions WHERE channel_id = ? AND token_hash != ?").bind(ch.id, await sha256(getCookie(req, SESSION_COOKIE) || "")),
+      env.DB.prepare("DELETE FROM sessions WHERE channel_id = ? AND token_hash != ?").bind(ch.id, session),
     ]);
+    // the old key is already gone, so the new one has to reach its owner even if this call fails
+    await stub(env, ch.id).fetch(`https://do/kick-admins?keep=${session}`, { method: "POST" }).catch((err) => console.error("closing open dashboards failed", err));
     await track(env, ctx, "dashboard_key_rotated", ch.id);
     return json({ adminKey });
   }

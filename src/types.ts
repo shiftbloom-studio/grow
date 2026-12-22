@@ -39,6 +39,16 @@ export interface Task {
   n: number;
 }
 
+/** A focus block and the break after it. Only the end times are kept, so every screen works out the same rest. */
+export interface Timer {
+  focusMin: number;
+  /** 0 when no break follows. */
+  breakMin: number;
+  focusEndsAt: number;
+  /** Same as focusEndsAt when no break follows. */
+  breakEndsAt: number;
+}
+
 export interface Settings {
   title: string;
   twitchLogin: string;

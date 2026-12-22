@@ -1,6 +1,6 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 shiftbloom studio and contributors
-import type { ChatUser, Role, Settings } from "./types";
+import type { ChatUser, Role, Settings, Timer } from "./types";
 
 export type Command =
   | { kind: "add"; text: string }
@@ -11,7 +11,9 @@ export type Command =
   | { kind: "mine" }
   | { kind: "clearDone" }
   | { kind: "clearAll" }
-  | { kind: "clearUser"; login: string };
+  | { kind: "clearUser"; login: string }
+  | { kind: "timerStart"; focusMin: number; breakMin: number }
+  | { kind: "timerStop" };
 
 const ALIASES: Record<string, string> = {
   task: "add", add: "add", todo: "add",
@@ -23,7 +25,19 @@ const ALIASES: Record<string, string> = {
   cleardone: "clearDone",
   clearall: "clearAll",
   clearuser: "clearUser",
+  timer: "timer",
 };
+
+export const MAX_FOCUS_MIN = 180;
+export const MAX_BREAK_MIN = 60;
+
+/** A timer that starts now, or null when the minutes are out of range. */
+export function makeTimer(focusMin: number, breakMin: number, now: number): Timer | null {
+  if (!Number.isInteger(focusMin) || focusMin < 1 || focusMin > MAX_FOCUS_MIN) return null;
+  if (!Number.isInteger(breakMin) || breakMin < 0 || breakMin > MAX_BREAK_MIN) return null;
+  const focusEndsAt = now + focusMin * 60_000;
+  return { focusMin, breakMin, focusEndsAt, breakEndsAt: focusEndsAt + breakMin * 60_000 };
+}
 
 const RANK: Record<Role, number> = { everyone: 0, subscriber: 1, vip: 2, moderator: 3, broadcaster: 4 };
 
@@ -98,6 +112,12 @@ export function parseCommand(message: string, settings: Pick<Settings, "prefix">
     case "clearUser": {
       const login = rest.replace(/^@/, "").toLowerCase().split(/\s/)[0];
       return /^[a-z0-9_]{1,25}$/.test(login) ? { kind: "clearUser", login } : null;
+    }
+    case "timer": {
+      if (/^stop(\s|$)/i.test(rest)) return { kind: "timerStop" };
+      // a bare !timer stays ignored: other bots use it to show how long is left
+      const m = /^(\d{1,4})(?:\s+(\d{1,4}))?(?:\s|$)/.exec(rest);
+      return m ? { kind: "timerStart", focusMin: Number(m[1]), breakMin: Number(m[2] ?? 0) } : null;
     }
   }
   return null;

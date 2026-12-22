@@ -58,6 +58,20 @@
   .recap .ticks i { width:.26em; height:.5em; border:solid var(--accent); border-width:0 .14em .14em 0; transform:rotate(45deg); }
   .recap .rest { opacity:.72; font-size:.85em; padding-top:.9em; }
   body.recapping .count, body.recapping .bar, body.recapping .timer, body.recapping .viewport, body.recapping .toast { display:none; }
+  /* milestone: takes the place of the list for a moment, one tick per finished task */
+  .milestone { padding:1em 1em 1.1em; max-height:max(4em, calc(var(--mh) - var(--th, 0px))); box-sizing:border-box; overflow:hidden; }
+  .milestone[hidden] { display:none; }
+  .milestone .sum { display:flex; flex-wrap:wrap; align-items:flex-end; gap:.35em .6em; line-height:1; }
+  .milestone .sum b { font-size:4em; line-height:.8; font-weight:700; letter-spacing:-.03em; font-variant-numeric:tabular-nums; transform-origin:left bottom; animation:swell .6s cubic-bezier(.22,1.1,.36,1) both; }
+  .milestone .ticks { display:flex; flex-wrap:wrap; gap:.3em .34em; padding:1em .1em 0; }
+  .milestone .ticks i { width:.26em; height:.5em; border:solid var(--accent); border-width:0 .14em .14em 0; transform:rotate(45deg); animation:stamp .28s cubic-bezier(.2,.8,.2,1) both; }
+  .milestone .last { opacity:.72; font-size:.85em; line-height:1.3; padding-top:.9em; overflow-wrap:anywhere; }
+  .milestone.low { padding-block:.6em; }
+  .milestone.low .sum { flex-wrap:nowrap; align-items:baseline; }
+  .milestone.low .sum b { font-size:1.6em; line-height:1; }
+  @keyframes swell { from { opacity:0; transform:scale(.6) } to { opacity:1; transform:none } }
+  @keyframes stamp { from { opacity:0; transform:rotate(45deg) scale(2.4) } to { opacity:1; transform:rotate(45deg) } }
+  body.celebrating .viewport, body.recapping .milestone { display:none; }
   .toast { position:fixed; left:50%; bottom:24px; transform:translateX(-50%) translateY(140%); background:var(--bg); border:1px solid var(--border); border-radius:999px; padding:.55em 1.1em; font-size:var(--fs); box-shadow:0 10px 40px rgba(0,0,0,.35); backdrop-filter:blur(14px); opacity:0; transition:transform .45s cubic-bezier(.2,.9,.3,1.2), opacity .3s; white-space:nowrap; max-width:90vw; overflow:hidden; text-overflow:ellipsis; }
   .toast.show { transform:translateX(-50%) translateY(0); opacity:1; }
   .toast b { color:var(--accent); }
@@ -82,7 +96,7 @@
   body.theme-bloom .timer { border-bottom-width:1.5px; }
   body.theme-bloom .timer .left { font-family:"JetBrains Mono",ui-monospace,monospace; font-weight:500; letter-spacing:-.04em; }
   body.theme-bloom .timer.break .left { color:#C81040; }
-  body.theme-bloom .recap .sum b { font-family:"Clash Display","General Sans",sans-serif; font-weight:600; }
+  body.theme-bloom .recap .sum b, body.theme-bloom .milestone .sum b { font-family:"Clash Display","General Sans",sans-serif; font-weight:600; }
   body.theme-bloom .recap .n { font-family:"JetBrains Mono",ui-monospace,monospace; color:#C81040; }
   body.theme-bloom .bar > i { box-shadow:none; }
   body.theme-bloom .who { color:rgba(26,18,22,.6) !important; font-family:"JetBrains Mono",ui-monospace,monospace; font-weight:500; font-size:.66em; letter-spacing:.14em; text-transform:uppercase; }
@@ -106,6 +120,7 @@
   <div class="bar"><i id="bar"></i></div>
   <div class="timer" id="timer" role="timer" hidden><span class="left" id="timerLeft"></span><span class="phase" id="timerPhase"></span><span class="next" id="timerNext"></span></div>
   <div class="viewport" id="viewport"><div class="scroller" id="scroller"><div class="list" id="list"></div></div></div>
+  <div class="milestone" id="milestone" hidden></div>
   <div class="recap" id="recap" hidden></div>
 </div>
 <div class="toast" id="toast"></div>
@@ -137,6 +152,7 @@
       finished: (n) => n === 1 ? "task finished" : "tasks finished",
       byPeople: (n) => n === 1 ? "by one person in chat" : `by ${n} people in chat`,
       others: (n) => n === 1 ? "and one more person" : `and ${n} more people`,
+      last: (names) => "Most recently " + (names.length > 1 ? names.slice(0, -1).join(", ") + " and " : "") + names.at(-1),
       breakOver: () => "Break's over, back to it.",
     },
   };
@@ -220,13 +236,22 @@
   }
 
   function toast(ev) {
-    queue.push(ev);
+    // the end of a focus block or break goes first, then a milestone, then the rest in order
+    const rank = (e) => e.kind === "timer" ? 0 : e.kind === "milestone" ? 1 : 2;
+    const at = queue.findIndex((e) => rank(e) > rank(ev));
+    queue.splice(at < 0 ? queue.length : at, 0, ev);
     if (!toastTimer) nextToast();
   }
   function nextToast() {
     const ev = queue.shift();
     const t = $("toast");
     if (!ev) { toastTimer = null; return; }
+    if (ev.kind === "milestone") {
+      if (document.body.classList.contains("recapping")) return nextToast();
+      showMilestone(ev);
+      toastTimer = setTimeout(() => { hideMilestone(); nextToast(); }, 7000);
+      return;
+    }
     t.replaceChildren();
     t.classList.toggle("warn", ev.kind === "rejected");
     if (ev.kind === "rejected") {
@@ -243,6 +268,39 @@
     }
     t.classList.add("show");
     toastTimer = setTimeout(() => { t.classList.remove("show"); toastTimer = setTimeout(nextToast, 500); }, ev.hold || 3200);
+  }
+
+  // ---------- milestones ----------
+  // They wait in line with the notices (see toast), so one never covers the end of a focus block.
+  /** A mod removed a viewer: the milestone on screen and the one still waiting show only who is left. */
+  function setMilestoneNames(names) {
+    for (const ev of queue) if (ev.kind === "milestone") ev.names = names;
+    const last = $("milestone").querySelector(".last");
+    if (last) last.textContent = names.length ? tr().last(names) : "";
+  }
+
+  function showMilestone(m) {
+    const box = $("milestone");
+    const sum = el("div", "sum"), ticks = el("div", "ticks"), last = el("div", "last", m.names.length ? tr().last(m.names) : "");
+    sum.append(el("b", "", m.n), el("strong", "", tr().finished(m.n)));
+    // all ticks land within 1.4 s, whether there are 10 or 100
+    for (let i = 0; i < m.n; i++) { const t = el("i"); t.style.animationDelay = 250 + 1150 * i / m.n + "ms"; ticks.append(t); }
+    box.replaceChildren(sum, ticks, last);
+    document.body.classList.add("celebrating");
+    box.hidden = false;
+    // a low card keeps the number and drops what doesn't fit
+    const tooHigh = () => box.scrollHeight > box.clientHeight;
+    box.classList.remove("low");
+    for (const part of [ticks, last]) if (tooHigh()) part.remove();
+    box.classList.toggle("low", tooHigh());
+  }
+
+  function hideMilestone() {
+    if ($("milestone").hidden) return;
+    $("milestone").hidden = true;
+    $("milestone").replaceChildren();
+    document.body.classList.remove("celebrating");
+    render(); // the hidden list had no height to measure
   }
 
   // ---------- focus timer: counts down to the end times the server keeps, so a reload shows the right rest ----------
@@ -293,6 +351,7 @@
   function setRecap(m) {
     clearTimeout(recapTimer);
     const was = document.body.classList.contains("recapping"), on = m.recapLeft > 0;
+    if (on) hideMilestone();
     document.body.classList.toggle("recapping", on);
     $("recap").hidden = !on;
     if (on) { renderRecap(m.recap); recapTimer = setTimeout(() => setRecap({ recapLeft: 0 }), m.recapLeft); }
@@ -321,7 +380,7 @@
   }
 
   let revoked = false;
-  function revoke() { revoked = true; tasks = []; setRecap({ recapLeft: 0 }); setTimer({ timer: null }); $("list").replaceChildren(el("div", "empty", tr().revoked)); $("count").textContent = ""; }
+  function revoke() { revoked = true; tasks = []; queue = []; hideMilestone(); setRecap({ recapLeft: 0 }); setTimer({ timer: null }); $("list").replaceChildren(el("div", "empty", tr().revoked)); $("count").textContent = ""; }
   function connect() {
     const proto = location.protocol === "https:" ? "wss:" : "ws:";
     ws = new WebSocket(proto + "//" + location.host + "/ws/" + key + (params.has("preview") ? "?preview=1" : ""));
@@ -332,6 +391,8 @@
       if (m.t === "state") { tasks = m.tasks; settings = m.settings; render(); setTimer(m); setRecap(m); }
       else if (m.t === "timer") setTimer(m);
       else if (m.t === "recap") setRecap(m);
+      else if (m.t === "milestone") { if (params.get("toasts") !== "0") toast({ kind: "milestone", n: m.n, names: m.names }); }
+      else if (m.t === "milestone-names") setMilestoneNames(m.names);
       else if (m.t === "tasks") { tasks = m.tasks; render(); }
       else if (m.t === "settings") { settings = m.settings; render(); }
       else if (m.t === "event") {

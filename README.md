@@ -14,6 +14,7 @@ grow puts a to-do list on your stream that your chat can edit. Viewers add goals
 - Chat commands for viewers to add, finish, edit and remove their own tasks, plus moderation commands for mods.
 - A focus timer: `!timer 25 5` counts down 25 minutes of work and a 5 minute break above the list. You can also start it from the dashboard.
 - A closing screen: `!recap` shows how many tasks chat finished this stream and who finished most, then returns to the list.
+- Milestones: at 10, 25, 50 and 100 finished tasks in a stream, the overlay shows the number and the last people who finished something for a few seconds.
 - A transparent OBS browser source that updates live, with five themes and settings you change from the dashboard.
 - No bot account: grow reads chat anonymously, and only while an overlay or the dashboard is open.
 - Read-only overlay links you can rotate, a dashboard key instead of a password, and optional sign-in with Twitch.
@@ -50,7 +51,7 @@ The prefix, who may add tasks (everyone, subs, VIPs, mods), the per-viewer limit
 
 ### Overlay options
 
-Themes (`glass`, `minimal`, `neon`, `paper`, `bloom`), accent color, font size, width, max height, grouping by viewer, hiding finished tasks, auto-scroll, the short notice viewers see when a command doesn't work and how long the closing screen stays are set live from the dashboard. Every overlay link also accepts URL overrides, e.g. `?theme=neon&accent=ff00aa&toasts=0`.
+Themes (`glass`, `minimal`, `neon`, `paper`, `bloom`), accent color, font size, width, max height, grouping by viewer, hiding finished tasks, auto-scroll, the short notice viewers see when a command doesn't work, the milestones and how long the closing screen stays are set live from the dashboard. Every overlay link also accepts URL overrides, e.g. `?theme=neon&accent=ff00aa&toasts=0`.
 
 ## Architecture
 
@@ -68,7 +69,7 @@ Dashboard ───────ws──────┤   Worker (router, auth)  
 | Worker | `src/index.ts` | pages, REST API, cookie sessions, optional Twitch OAuth, security headers |
 | Durable Object `ChannelRoom` | `src/channel.ts` | one per channel; owns tasks, the focus timer and the recap count, applies chat commands, fans out updates |
 | Parser | `src/commands.ts` | chat commands and Twitch IRC lines |
-| Recap | `src/recap.ts` | counts finished tasks per stream and deletes the count afterwards |
+| Recap | `src/recap.ts` | counts finished tasks per stream, notices milestones and deletes the count afterwards |
 | Fonts | `src/fonts.ts` | serves the brand fonts from the Worker's own origin, cached at the edge |
 | Legal pages | `src/legal.ts` | imprint and privacy policy (EN, DE) from the `LEGAL_*` secrets |
 | PostHog | `src/posthog.ts`, `src/accesslog.ts` | optional cookieless usage statistics and masked request logs |

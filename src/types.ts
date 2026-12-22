@@ -57,6 +57,13 @@ export interface Recap {
   top: { name: string; n: number }[];
 }
 
+/** A round number of tasks chat has just finished, for the short celebration on the overlay. */
+export interface Milestone {
+  n: number;
+  /** Who finished something last, latest first. */
+  names: string[];
+}
+
 export interface Settings {
   title: string;
   twitchLogin: string;
@@ -76,6 +83,8 @@ export interface Settings {
   scrollSpeed: number;
   /** Show a short notice on the overlay when chat tries something that isn't allowed. */
   showRejections: boolean;
+  /** Celebrate on the overlay when chat reaches a round number of finished tasks. */
+  milestones: boolean;
   /** How long the closing screen stays on the overlay. */
   recapSeconds: number;
 }
@@ -98,6 +107,7 @@ export const DEFAULT_SETTINGS: Settings = {
   autoScroll: true,
   scrollSpeed: 30,
   showRejections: true,
+  milestones: true,
   recapSeconds: 20,
 };
 

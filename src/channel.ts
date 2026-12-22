@@ -1,7 +1,7 @@
 // SPDX-License-Identifier: MIT
 // Copyright (C) 2026 shiftbloom studio and contributors
 import { DurableObject } from "cloudflare:workers";
-import { cleanText, isMod, hasRole, makeTimer, numberTasks, parseCommand, parseIrcPrivmsg } from "./commands";
+import { cleanText, isMod, hasRole, isServerReconnect, makeTimer, numberTasks, parseCommand, parseIrcPrivmsg } from "./commands";
 import { DEFAULT_SETTINGS, type ChatUser, type Env, type Settings, type Task, type Timer } from "./types";
 import { phCapture, phKey } from "./posthog";
 
@@ -292,7 +292,7 @@ export class ChannelRoom extends DurableObject<Env> {
         for (const line of data.split("\r\n")) {
           if (!line) continue;
           if (line.startsWith("PING")) { ws.send(line.replace("PING", "PONG")); continue; }
-          if (line.includes(" RECONNECT")) { try { ws.close(1000, "reconnect"); } catch {} continue; }
+          if (isServerReconnect(line)) { try { ws.close(1000, "reconnect"); } catch {} continue; }
           const msg = parseIrcPrivmsg(line);
           if (msg) this.handleChat(msg);
         }

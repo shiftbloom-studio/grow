@@ -195,6 +195,15 @@
       <p class="muted" style="margin:0">The countdown shows above the list on your overlay. Set the break to 0 to go without one. Mods can type <code id="timerCmd">!timer 25 5</code> in chat.</p>
     </div>
     <div class="panel">
+      <div class="label">end of stream</div><h2>What chat got done<span class="seed">.</span></h2>
+      <p id="recapNow" style="margin:0 0 14px" aria-live="polite"></p>
+      <div class="row" style="flex-wrap:wrap">
+        <button class="btn primary" type="button" id="recapShow">Show on overlay</button><button class="btn" type="button" id="recapStop" hidden>Back to the list</button>
+        <button class="btn ghost sm" type="button" id="recapReset">Start count over</button>
+      </div>
+      <p class="muted" style="margin:14px 0 0">The overlay swaps the list for the number of finished tasks and the five people who finished most, then goes back. Clearing the list keeps the count. A new count starts by itself once chat hasn't finished a task for 6 hours. Mods can type <code id="recapCmd">!recap</code> in chat.</p>
+    </div>
+    <div class="panel">
       <div class="label">chat log</div><h2>What chat just typed<span class="seed">.</span></h2>
       <ul class="log" id="log"><li class="muted" style="display:block;border:0">No commands yet. They show up here as soon as someone types one.</li></ul>
     </div>
@@ -243,7 +252,7 @@
             <label class="f">Title<input type="text" data-k="title" maxlength="60"></label>
             <label class="f">Theme<select data-k="theme"><option value="glass">Glass</option><option value="minimal">Minimal</option><option value="neon">Neon</option><option value="paper">Paper</option><option value="bloom">Bloom</option></select></label>
             <label class="f">Accent color<input type="color" data-k="accent" style="height:46px;padding:4px;background:var(--paper);border:1.5px solid var(--ink-12);border-radius:12px;width:100%;cursor:pointer"></label>
-            <div></div>
+            <label class="f">Closing screen (seconds)<input type="number" data-k="recapSeconds" min="5" max="120"></label>
             <label class="c"><input type="checkbox" data-k="showDone"> Show finished tasks</label>
             <label class="c"><input type="checkbox" data-k="groupByUser"> Group by viewer</label>
           </div>
@@ -290,6 +299,7 @@
     "no task": (u, d) => d ? `${u}, you don't have a task ${d}.` : `${u}, you don't have a task.`,
     "timer range": () => "A timer runs 1 to 180 minutes, with a break of up to 60.",
     "no timer": () => "There's no timer running.",
+    "no recap": () => "Chat hasn't finished a task this stream yet.",
     cooldown: () => "too fast, ignored",
   };
   /** The sentence for a refused command, or null when the result isn't a refusal. */
@@ -357,8 +367,9 @@
     ws.onopen = () => { retry = 0; conn("on"); const q = outbox; outbox = []; q.forEach((m) => ws.send(m)); };
     ws.onmessage = (e) => {
       const m = JSON.parse(e.data);
-      if (m.t === "state") { tasks = m.tasks; settings = m.settings; renderTasks(); renderSettings(); setTimer(m); chat(m.chat); }
+      if (m.t === "state") { tasks = m.tasks; settings = m.settings; renderTasks(); renderSettings(); setTimer(m); setRecap(m); chat(m.chat); }
       else if (m.t === "timer") setTimer(m);
+      else if (m.t === "recap") setRecap(m);
       else if (m.t === "tasks") { tasks = m.tasks; renderTasks(); }
       else if (m.t === "settings") { settings = m.settings; renderSettings(); if (awaitingSave) { awaitingSave = false; flashSaved(); } }
       else if (m.t === "chat") chat(m);
@@ -433,6 +444,21 @@
   };
   $("timerStop").onclick = () => send({ op: "timer-stop" });
 
+  // ---------- recap ----------
+  let recapTimer = null;
+  function setRecap(m) {
+    clearTimeout(recapTimer);
+    const { total, people } = m.recap, showing = m.recapLeft > 0;
+    $("recapNow").textContent = !total ? "Chat hasn't finished a task this stream yet."
+      : `${total} ${total === 1 ? "task" : "tasks"} finished by ${people === 1 ? "one person" : people + " people"} so far.`;
+    $("recapShow").disabled = $("recapReset").disabled = !total;
+    $("recapShow").hidden = showing; $("recapStop").hidden = !showing;
+    if (showing) recapTimer = setTimeout(() => setRecap({ recap: m.recap, recapLeft: 0 }), m.recapLeft);
+  }
+  $("recapShow").onclick = () => send({ op: "recap-show" });
+  $("recapStop").onclick = () => send({ op: "recap-stop" });
+  $("recapReset").onclick = async () => (await ask("Start count over", "Set the number of finished tasks back to zero? The list stays as it is.", "Start over", true)) && send({ op: "recap-reset" });
+
   // ---------- tasks ----------
   function el(tag, cls, text) { const e = document.createElement(tag); if (cls) e.className = cls; if (text != null) e.textContent = text; return e; }
   function iconBtn(label, text, fn, cls) { const b = el("button", "ib" + (cls ? " " + cls : ""), text); b.type = "button"; b.setAttribute("aria-label", label); b.title = label; b.onclick = fn; return b; }
@@ -506,8 +532,9 @@
     $("wHint").textContent = settings.width + 20; $("hHint").textContent = settings.maxHeight + 80;
     const p = settings.prefix;
     $("timerCmd").textContent = p + "timer 25 5";
+    $("recapCmd").textContent = p + "recap";
     $("cmdHelp").replaceChildren();
-    [[p + "task <text>", "adds a task"], [p + "done [n]", "finishes your first (or n-th) task"], [p + "undo [n]", "reopens it"], [p + "edit [n] <text>", "changes the text"], [p + "remove [n]", "deletes it"], [p + "mytasks", "highlights your tasks"], [p + "timer 25 5, " + p + "timer stop", "for you and your mods"], [p + "cleardone, " + p + "clearall, " + p + "clearuser @name", "for you and your mods"]]
+    [[p + "task <text>", "adds a task"], [p + "done [n]", "finishes your first (or n-th) task"], [p + "undo [n]", "reopens it"], [p + "edit [n] <text>", "changes the text"], [p + "remove [n]", "deletes it"], [p + "mytasks", "highlights your tasks"], [p + "timer 25 5, " + p + "timer stop", "for you and your mods"], [p + "recap, " + p + "recap stop", "for you and your mods"], [p + "cleardone, " + p + "clearall, " + p + "clearuser @name", "for you and your mods"]]
       .forEach(([c, d]) => { const li = el("li"); li.append(el("code", "", c), " " + d); $("cmdHelp").append(li); });
     if (chatState) chat(chatState);
     renderSetup();

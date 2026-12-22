@@ -19,6 +19,7 @@ Hosted at https://grow.shiftbloom.studio. Source code: https://github.com/shiftb
 - `!remove [n]` (also `!delete`, `!rm`): delete a task
 - `!mytasks` (also `!tasks`): highlight your tasks on the overlay
 - `!timer <minutes> [break]`, `!timer stop`: focus countdown above the list with an optional break, for the streamer and moderators
+- `!recap`, `!recap stop`: closing screen with the tasks chat finished this stream and who finished most, for the streamer and moderators
 - `!cleardone`, `!clearall`, `!clearuser @name`: for the streamer and moderators
 
 `n` is the number shown next to the task on the overlay; it counts only your own tasks.

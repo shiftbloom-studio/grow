@@ -13,7 +13,9 @@ export type Command =
   | { kind: "clearAll" }
   | { kind: "clearUser"; login: string }
   | { kind: "timerStart"; focusMin: number; breakMin: number }
-  | { kind: "timerStop" };
+  | { kind: "timerStop" }
+  | { kind: "recapShow" }
+  | { kind: "recapStop" };
 
 const ALIASES: Record<string, string> = {
   task: "add", add: "add", todo: "add",
@@ -26,6 +28,7 @@ const ALIASES: Record<string, string> = {
   clearall: "clearAll",
   clearuser: "clearUser",
   timer: "timer",
+  recap: "recap",
 };
 
 export const MAX_FOCUS_MIN = 180;
@@ -109,6 +112,9 @@ export function parseCommand(message: string, settings: Pick<Settings, "prefix">
       return { kind: "clearDone" };
     case "clearAll":
       return { kind: "clearAll" };
+    case "recap":
+      // anything else after it is someone talking, not the command
+      return rest === "" ? { kind: "recapShow" } : /^stop$/i.test(rest) ? { kind: "recapStop" } : null;
     case "clearUser": {
       const login = rest.replace(/^@/, "").toLowerCase().split(/\s/)[0];
       return /^[a-z0-9_]{1,25}$/.test(login) ? { kind: "clearUser", login } : null;

@@ -35,6 +35,11 @@ describe("parseCommand", () => {
     expect(parseCommand("!clearuser @Viewer_One", S)).toEqual({ kind: "clearUser", login: "viewer_one" });
     expect(parseCommand("!clearuser", S)).toBeNull();
   });
+  it("parses the recap and ignores talk about it", () => {
+    expect(parseCommand("!recap", S)).toEqual({ kind: "recapShow" });
+    expect(parseCommand("!recap stop", S)).toEqual({ kind: "recapStop" });
+    expect(parseCommand("!recap of last week?", S)).toBeNull();
+  });
   it("parses the focus timer", () => {
     expect(parseCommand("!timer 25 5", S)).toEqual({ kind: "timerStart", focusMin: 25, breakMin: 5 });
     expect(parseCommand("!timer 50", S)).toEqual({ kind: "timerStart", focusMin: 50, breakMin: 0 });

@@ -49,6 +49,14 @@ export interface Timer {
   breakEndsAt: number;
 }
 
+/** What chat finished during the current stream, for the closing screen. */
+export interface Recap {
+  total: number;
+  people: number;
+  /** Who finished most, highest count first. */
+  top: { name: string; n: number }[];
+}
+
 export interface Settings {
   title: string;
   twitchLogin: string;
@@ -68,6 +76,8 @@ export interface Settings {
   scrollSpeed: number;
   /** Show a short notice on the overlay when chat tries something that isn't allowed. */
   showRejections: boolean;
+  /** How long the closing screen stays on the overlay. */
+  recapSeconds: number;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -88,6 +98,7 @@ export const DEFAULT_SETTINGS: Settings = {
   autoScroll: true,
   scrollSpeed: 30,
   showRejections: true,
+  recapSeconds: 20,
 };
 
 export interface ChatUser {

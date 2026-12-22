@@ -236,7 +236,10 @@
   }
 
   function toast(ev) {
-    queue.push(ev);
+    // the end of a focus block or break goes first, then a milestone, then the rest in order
+    const rank = (e) => e.kind === "timer" ? 0 : e.kind === "milestone" ? 1 : 2;
+    const at = queue.findIndex((e) => rank(e) > rank(ev));
+    queue.splice(at < 0 ? queue.length : at, 0, ev);
     if (!toastTimer) nextToast();
   }
   function nextToast() {
@@ -268,15 +271,17 @@
   }
 
   // ---------- milestones ----------
-  // They wait in line with the notices, so one never covers the end of a focus block, but go ahead of those still waiting.
-  function milestone(m) {
-    queue.unshift({ kind: "milestone", n: m.n, names: m.names });
-    if (!toastTimer) nextToast();
+  // They wait in line with the notices (see toast), so one never covers the end of a focus block.
+  /** A mod removed a viewer: the milestone on screen and the one still waiting show only who is left. */
+  function setMilestoneNames(names) {
+    for (const ev of queue) if (ev.kind === "milestone") ev.names = names;
+    const last = $("milestone").querySelector(".last");
+    if (last) last.textContent = names.length ? tr().last(names) : "";
   }
 
   function showMilestone(m) {
     const box = $("milestone");
-    const sum = el("div", "sum"), ticks = el("div", "ticks"), last = el("div", "last", tr().last(m.names));
+    const sum = el("div", "sum"), ticks = el("div", "ticks"), last = el("div", "last", m.names.length ? tr().last(m.names) : "");
     sum.append(el("b", "", m.n), el("strong", "", tr().finished(m.n)));
     // all ticks land within 1.4 s, whether there are 10 or 100
     for (let i = 0; i < m.n; i++) { const t = el("i"); t.style.animationDelay = 250 + 1150 * i / m.n + "ms"; ticks.append(t); }
@@ -386,7 +391,8 @@
       if (m.t === "state") { tasks = m.tasks; settings = m.settings; render(); setTimer(m); setRecap(m); }
       else if (m.t === "timer") setTimer(m);
       else if (m.t === "recap") setRecap(m);
-      else if (m.t === "milestone") { if (params.get("toasts") !== "0") milestone(m); }
+      else if (m.t === "milestone") { if (params.get("toasts") !== "0") toast({ kind: "milestone", n: m.n, names: m.names }); }
+      else if (m.t === "milestone-names") setMilestoneNames(m.names);
       else if (m.t === "tasks") { tasks = m.tasks; render(); }
       else if (m.t === "settings") { settings = m.settings; render(); }
       else if (m.t === "event") {

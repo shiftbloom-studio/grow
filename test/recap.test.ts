@@ -31,6 +31,7 @@ function room() {
     ready,
     dashboard: (msg: object) => r.webSocketMessage(socket as unknown as WebSocket, JSON.stringify(msg)),
     milestones: () => sent.filter((m) => m.t === "milestone") as unknown as Milestone[],
+    milestoneNames: () => (sent.filter((m) => (m.t as string) === "milestone-names").at(-1) as unknown as Milestone | undefined)?.names,
     last: () => sent.filter((m) => m.t === "recap").at(-1)!,
     disconnect: () => { sockets = []; },
     alarm: () => r.alarm(),
@@ -127,6 +128,7 @@ describe("milestones", () => {
     expect(r.milestones()).toMatchObject([{ n: 10, names: ["bob", "ann"] }]);
     r.say("bob", "!undo"); r.say("bob", "!done");
     r.say("mia", "!clearuser @ann", "moderator");
+    expect(r.milestoneNames()).toEqual(["bob"]);
     finish(r, "cat", 9);
     expect(r.last().recap.total).toBe(10);
     expect(r.milestones()).toHaveLength(1);

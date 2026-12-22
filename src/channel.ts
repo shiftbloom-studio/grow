@@ -291,6 +291,8 @@ export class ChannelRoom extends DurableObject<Env> {
         if (!isMod(user)) return "mods only";
         this.ctx.storage.sql.exec("DELETE FROM tasks WHERE login=?", cmd.login);
         this.finished.removeUser(cmd.login);
+        // a milestone on screen or still waiting on an overlay must not show the removed name
+        this.broadcast({ t: "milestone-names", names: this.finished.lastNames() });
         this.broadcastRecap();
         changed = true;
         break;

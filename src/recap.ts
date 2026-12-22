@@ -45,10 +45,14 @@ export class RecapCount {
     if (!MILESTONES.includes(total)) return null;
     if (this.sql.exec("SELECT n FROM reached WHERE n >= ?", total).toArray().length) return null;
     this.sql.exec("INSERT INTO reached (n,at) VALUES (?,?)", total, now);
-    const names = this.sql
+    return { n: total, names: this.lastNames() };
+  }
+
+  /** Who finished something last, latest first. */
+  lastNames(): string[] {
+    return this.sql
       .exec<{ name: string }>("SELECT display_name AS name, MAX(at) AS last FROM finished GROUP BY user_id ORDER BY last DESC LIMIT ?", LAST)
       .toArray().map(({ name }) => name);
-    return { n: total, names };
   }
 
   /** Delete what belongs to an earlier stream. */

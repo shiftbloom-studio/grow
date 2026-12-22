@@ -6,7 +6,7 @@ import { DEFAULT_SETTINGS, type ChatUser, type Env, type Settings, type Task, ty
 import { phCapture, phKey } from "./posthog";
 
 type SocketRole = "admin" | "overlay";
-interface Attachment { role: SocketRole; preview?: boolean }
+interface Attachment { role: SocketRole; preview?: boolean; session?: string }
 
 /** Why a chat command did nothing. Shown on the overlay (if enabled) and in the dashboard log. */
 export type Rejection = "limit" | "list full" | "not allowed" | "mods only" | "no task" | "timer range" | "no timer" | "cooldown";
@@ -336,7 +336,7 @@ export class ChannelRoom extends DurableObject<Env> {
       const preview = role === "overlay" && url.searchParams.get("preview") === "1";
       const pair = new WebSocketPair();
       this.ctx.acceptWebSocket(pair[1], role === "admin" ? ["admin"] : ["overlay", preview ? "preview" : "live"]);
-      pair[1].serializeAttachment({ role, preview } satisfies Attachment);
+      pair[1].serializeAttachment({ role, preview, session: url.searchParams.get("session") ?? undefined } satisfies Attachment);
       this.send(pair[1], this.snapshot());
       if (role === "admin") {
         this.send(pair[1], { t: "presence", overlays: this.liveOverlays() });
@@ -358,6 +358,18 @@ export class ChannelRoom extends DurableObject<Env> {
     if (url.pathname === "/kick-overlays" && request.method === "POST") {
       for (const ws of this.ctx.getWebSockets("overlay")) { this.send(ws, { t: "revoked" }); try { ws.close(4001, "overlay key rotated"); } catch {} }
       this.broadcastPresence();
+      return Response.json({ ok: true });
+    }
+    if (url.pathname === "/kick-admins" && request.method === "POST") {
+      // the dashboard that asked for the new key stays open, it is about to show it
+      const keep = url.searchParams.get("keep");
+      for (const ws of this.ctx.getWebSockets("admin")) {
+        if (keep && (ws.deserializeAttachment() as Attachment | null)?.session === keep) continue;
+        // a closing socket can still deliver messages, so take its rights away first
+        ws.serializeAttachment({ role: "overlay" } satisfies Attachment);
+        this.send(ws, { t: "revoked" });
+        try { ws.close(4003, "dashboard key rotated"); } catch {}
+      }
       return Response.json({ ok: true });
     }
     if (url.pathname === "/wipe" && request.method === "POST") {

@@ -2,7 +2,7 @@
 
 ## What this is
 
-grow ("grow cloud") is a to-do list that Twitch chat can write to, shown as a transparent OBS browser-source overlay. Hosted publicly at grow.shiftbloom.studio, MIT, self-hostable on Cloudflare. Worker name in config: `grow-cloud`.
+grow ("grow cloud") is a to-do list that Twitch chat can write to, shown as a transparent OBS browser-source overlay. There is no hosted version; it is MIT and self-hosted on Cloudflare. Worker name in config: `grow-cloud`.
 
 ## Stack
 

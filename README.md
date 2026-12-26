@@ -2,7 +2,7 @@
 
 A to-do list your Twitch chat can write to. Viewers add tasks, you get an OBS overlay.
 
-**Live:** [grow.shiftbloom.studio](https://grow.shiftbloom.studio), free to use · **License:** MIT
+**License:** MIT · self-hosted on your own Cloudflare account
 
 [![CI](https://github.com/shiftbloom-studio/grow/actions/workflows/ci.yml/badge.svg)](https://github.com/shiftbloom-studio/grow/actions/workflows/ci.yml)
 [![License: MIT](https://img.shields.io/badge/license-MIT-FF2E52.svg)](LICENSE)
@@ -20,14 +20,16 @@ grow puts a to-do list on your stream that your chat can edit. Viewers add goals
 - Read-only overlay links you can rotate, a dashboard key instead of a password, and optional sign-in with Twitch.
 - Limits per viewer and in total, and a choice of who may add tasks.
 
-## Using the hosted version
+## Using grow
 
-1. Open [grow.shiftbloom.studio/app](https://grow.shiftbloom.studio/app) and create an overlay.
+There is no hosted version, so set up your own copy first (see [Self-hosting](#self-hosting)). `grow.example.com` stands for your hostname.
+
+1. Open `grow.example.com/app` and create an overlay.
 2. Save the dashboard key that is shown once. It's your login on other devices.
 3. Enter your Twitch channel in the settings.
 4. In OBS add a **Browser** source with the overlay link. The background is transparent, no extra CSS needed.
 
-No bot account is needed. grow reads chat anonymously and only while an overlay or the dashboard is open. The full command reference with examples is at [grow.shiftbloom.studio/commands](https://grow.shiftbloom.studio/commands).
+No bot account is needed. grow reads chat anonymously and only while an overlay or the dashboard is open. The full command reference with examples is at `/commands` on your copy.
 
 ### Chat commands
 

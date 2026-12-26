@@ -2,11 +2,11 @@
 
 > grow is a free, open source OBS overlay that shows a stream's to-do list. Viewers add tasks in Twitch chat with !task and finish them with !done, and the list updates live in OBS. It was built for study and cowork streams.
 
-Hosted at https://grow.shiftbloom.studio. Source code: https://github.com/shiftbloom-studio/grow (MIT). Made by shiftbloom studio, Hamburg.
+Open source and self-hosted: https://github.com/shiftbloom-studio/grow (MIT). Made by shiftbloom studio, Hamburg.
 
 ## How it works
 
-- A streamer makes an overlay at https://grow.shiftbloom.studio/app and gets two things: a dashboard key (their login, shown once) and an overlay link for an OBS Browser source.
+- A streamer makes an overlay at `/app` on their copy and gets two things: a dashboard key (their login, shown once) and an overlay link for an OBS Browser source.
 - grow reads Twitch chat anonymously, without a bot account, and only while the overlay or dashboard is open.
 - Every change reaches all open overlays and the dashboard over WebSockets within about a second.
 
@@ -24,7 +24,7 @@ Hosted at https://grow.shiftbloom.studio. Source code: https://github.com/shiftb
 
 `n` is the number shown next to the task on the overlay; it counts only your own tasks.
 
-Full reference with examples: https://grow.shiftbloom.studio/commands
+Full reference with examples: `/commands` on any copy.
 
 ## Limits
 

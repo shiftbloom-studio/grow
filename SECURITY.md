@@ -10,7 +10,7 @@ Include what you found, how to reproduce it and the impact you expect. We aim to
 
 ## Supported versions
 
-Only the latest `main` (and the hosted version at grow.shiftbloom.studio) receives security fixes.
+Only the latest `main` receives security fixes.
 
 ## Scope
 

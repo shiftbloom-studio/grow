@@ -26,13 +26,13 @@ Open source and self-hosted: https://github.com/shiftbloom-studio/grow (MIT). Ma
 
 Full reference with examples: `/commands` on any copy.
 
-## Limits
+## Good to know
 
-- Twitch only for now. YouTube and Kick chat are not supported.
+- grow reads Twitch chat.
 - Default limit of 3 open tasks per viewer and 150 tasks per list, both adjustable (1 to 20, 5 to 500).
 - Tasks are capped at 140 characters.
 - The overlay link is read-only. Anyone with the dashboard key can change the list and settings.
-- There is no public API. The dashboard talks to the server over a WebSocket that needs a session cookie.
+- The dashboard talks to the server over a WebSocket that needs a session cookie.
 
 ## Self-hosting
 

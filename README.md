@@ -22,7 +22,7 @@ grow puts a to-do list on your stream that your chat can edit. Viewers add goals
 
 ## Using grow
 
-There is no hosted version, so set up your own copy first (see [Self-hosting](#self-hosting)). `grow.example.com` stands for your hostname.
+Set up your own copy first (see [Self-hosting](#self-hosting)). `grow.example.com` stands for your hostname.
 
 1. Open `grow.example.com/app` and create an overlay.
 2. Save the dashboard key that is shown once. It's your login on other devices.
